@@ -1,0 +1,67 @@
+#!/bin/bash
+# Runs inside the container: sync AOSP at a4l's pinned manifest, build what
+# a4l needs, stage it with meta-android-4-linux's script into /work/out.
+# Everything is under /work (the host's build directory), so it resumes.
+set -euo pipefail
+
+: "${ARCH:?x86_64 or aarch64}" "${A4L_SRCREV:?}" "${JOBS:=4}"
+W=/work AOSP=/work/aosp OUT=/work/out
+A4L_URL=https://github.com/android-4-linux/a4l.git
+META_URL=https://github.com/android-4-linux/meta-android-4-linux.git
+
+# Each git config is set only in the container's own home directory.
+git config --global user.name aperta-builder
+git config --global user.email aperta-builder@localhost
+git config --global color.ui false
+
+[ -d $W/a4l/.git ] || git clone -q $A4L_URL $W/a4l
+git -C $W/a4l fetch -q origin && git -C $W/a4l checkout -q "$A4L_SRCREV"
+[ -d $W/meta-android-4-linux/.git ] || git clone -q --depth 1 $META_URL $W/meta-android-4-linux
+
+# Sync: shallow, current branch only, every project at the pinned sha.
+mkdir -p $AOSP && cd $AOSP
+if [ ! -d .repo ]; then
+    repo init -q --depth=1 -u https://android.googlesource.com/platform/manifest \
+        -b android-13.0.0_r84
+    cp $W/a4l/tools/aosp/manifests/android-13.0.0_r84-pinned.xml .repo/manifests/pinned.xml
+    repo init -q -m pinned.xml
+fi
+repo sync -c -j"$JOBS" --no-tags --optimized-fetch
+
+# a4l's JNI libraries are built in the tree, from the checkout's sources.
+ACL_AOSP_ROOT=$AOSP $W/a4l/tools/sync-aosp-jni.sh
+
+set +u; source build/envsetup.sh && lunch aosp_x86_64-eng; set -u
+BOOT_JARS="framework-minus-apex framework-graphics ext telephony-common voip-common ims-common"
+m -j"$JOBS" build-art-host framework-res fonts.xml $BOOT_JARS ${AOSP_EXTRA_MODULES:-}
+
+if [ "$ARCH" = x86_64 ]; then
+    m -j"$JOBS" libandroid_runtime libacl_graphics_jni libacl_gles_jni
+else
+    # glibc arm64 host ART: a4l tools/aosp/glibc-arm64/README.md. Needs an
+    # arm64 sysroot and llvm-project at llvmorg-14.0.6 under /work.
+    export ACL_AOSP_ROOT=$AOSP ACL_ARM64_SYSROOT=$W/arm64-sysroot LLVM_SRC=$W/llvm-project
+    $W/a4l/tools/aosp/glibc-arm64/build-runtimes.sh
+    $W/a4l/tools/aosp/glibc-arm64/apply.sh
+    I=out/soong/.intermediates G=linux_glibc_arm64
+    HOST_CROSS_OS=linux_glibc HOST_CROSS_ARCH=arm64 ALLOW_MISSING_DEPENDENCIES=true \
+    m -j"$JOBS" --skip-soong-tests --soong-only \
+        $I/art/runtime/libart/${G}_shared/libart.so \
+        $I/art/dalvikvm/dalvikvm/$G/dalvikvm64 \
+        $I/art/openjdkjvm/libopenjdkjvm/${G}_shared/libopenjdkjvm.so \
+        $I/art/compiler/libart-compiler/${G}_shared/libart-compiler.so \
+        $I/libcore/libjavacore/${G}_shared/libjavacore.so \
+        $I/libcore/libopenjdk/${G}_shared/libopenjdk.so \
+        $I/libcore/libandroidio/${G}_shared/libandroidio.so \
+        $I/libnativehelper/libnativehelper/${G}_shared/libnativehelper.so \
+        $I/external/conscrypt/libjavacrypto/${G}_shared/libjavacrypto.so \
+        $I/external/icu/android_icu4j/libcore_bridge/src/native/libicu_jni/${G}_shared/libicu_jni.so \
+        $I/frameworks/base/core/jni/libandroid_runtime/${G}_shared/libandroid_runtime.so \
+        $I/vendor/acl/graphics_jni/libacl_graphics_jni/${G}_shared/libacl_graphics_jni.so \
+        $I/vendor/acl/gles_jni/libacl_gles_jni/${G}_shared/libacl_gles_jni.so
+fi
+
+mkdir -p $OUT
+$W/meta-android-4-linux/scripts/a4l-stage-aosp-runtime.sh --arch "$ARCH" \
+    --a4l $W/a4l --aosp $AOSP --webview --boot-image \
+    --out $OUT/a4l-aosp-runtime-"$ARCH".tar.zst
