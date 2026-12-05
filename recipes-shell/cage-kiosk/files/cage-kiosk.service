@@ -1,0 +1,19 @@
+[Unit]
+Description=Aperta cage kiosk (10-foot UI)
+After=systemd-user-sessions.service getty@tty1.service
+Conflicts=getty@tty1.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/default/cage-kiosk
+TTYPath=/dev/tty1
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+PAMName=login
+ExecStart=/usr/bin/cage -- ${KIOSK_APP}
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
