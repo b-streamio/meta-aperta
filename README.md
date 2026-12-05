@@ -1,0 +1,151 @@
+# meta-aperta
+
+A Yocto/OpenEmbedded layer aiming at an open-source candidate to replace
+Android across **phones, tablets, smart TVs/projectors and car head units** —
+one Linux userland, four form factors, and native Android apps through
+[a4l](https://github.com/android-4-linux/a4l).
+
+`aperta` (Latin, "open"). Wayland sessions, systemd, Phosh on handhelds and a
+fullscreen cage kiosk on the big screen and the dashboard.
+
+## Form factors
+
+Each form factor is one packagegroup and one image, composed from shared
+building blocks:
+
+| Image | Packagegroup | Built from |
+| --- | --- | --- |
+| `aperta-smart-phone-image` | `packagegroup-aperta-smart-phone` | base, android, handheld + calls, chatty, mmsd-tng, ModemManager |
+| `aperta-smart-tablet-image` | `packagegroup-aperta-smart-tablet` | base, android, handheld |
+| `aperta-smart-tv-image` | `packagegroup-aperta-smart-tv` | base, android, media + cage-kiosk |
+| `aperta-smart-car-image` | `packagegroup-aperta-smart-car` | base, android, media + cage-kiosk, can-utils, gpsd, geoclue, oFono |
+
+| Building block | Contents |
+| --- | --- |
+| `packagegroup-aperta-base` | NetworkManager, BlueZ, PulseAudio |
+| `packagegroup-aperta-android` | `packagegroup-a4l` when enabled, else empty (see below) |
+| `packagegroup-aperta-handheld` | phosh, phoc, squeekboard, feedbackd, gmobile, phosh-mobile-settings (+ Firefox with meta-browser) |
+| `packagegroup-aperta-media` | GStreamer base/good/bad |
+
+Every image recipe is four lines: it sets `APERTA_FORM_FACTOR` and requires
+`recipes-core/images/aperta-image.inc`. A new form factor is one
+packagegroup plus one such image file.
+
+## Scope
+
+This layer holds only what is **missing** elsewhere: mobile apps with no
+upstream Yocto recipe, plus the packagegroups, images and distro glue. Anything
+that already has a recipe is referenced from its own layer, never duplicated.
+
+| Provided here | Pulled from other layers |
+| --- | --- |
+| chatty, libphonenumber, phosh-mobile-settings, mmsd-tng, eg25-manager, mobile-config-firefox, megapixels, cage-kiosk | phosh, phoc, calls, squeekboard, feedbackd, callaudiod, gmobile, cage (meta-wayland) |
+| packagegroups and images above | a4l, a4l-skia, a4l-aosp-runtime, packagegroup-a4l (meta-android-4-linux) |
+| aperta-features.inc | ModemManager, NetworkManager (meta-networking); gnome-desktop (meta-gnome); gpsd, can-utils (meta-oe) |
+
+## Android apps (a4l)
+
+[a4l](https://github.com/android-4-linux/a4l) runs unmodified APKs on real ART
+as ordinary Wayland clients — no emulator, no Android image, no binder.
+Its Yocto recipes live upstream in
+[meta-android-4-linux](https://github.com/android-4-linux/meta-android-4-linux);
+meta-aperta reuses them instead of copying them:
+
+1. Add meta-android-4-linux to `bblayers.conf` (on scarthgap/walnascar also
+   append `LAYERSERIES_COMPAT_android-4-linux-layer:append = " scarthgap"`
+   and add meta-filesystems for xdg-desktop-portal's fuse3). Aperta's glue
+   lives in `dynamic-layers/android-4-linux-layer/` and is parsed only then:
+   `a4l-compat.inc` lets the wrynose recipes build on older releases,
+   NetworkManager becomes a4l's network backend, ALSA is routed to PulseAudio.
+2. Build the AOSP runtime in the build directory with udocker (from
+   HOSTTOOLS; no root) and point the build at it:
+   ```sh
+   meta-aperta/tools/aosp-builder/build-runtime.sh aarch64   # or x86_64
+   # local.conf: A4L_AOSP_RUNTIME_DIR = "${TOPDIR}/a4l-runtime/out"
+   ```
+   udocker keeps its images and containers in `${BUILDDIR}/udocker`; the AOSP
+   tree (shallow, at a4l's pinned manifest) and the output go to
+   `${BUILDDIR}/a4l-runtime`. It needs ~250 GB and 32 GB RAM, takes hours and
+   resumes. aarch64 also needs `a4l-runtime/arm64-sysroot` and
+   `a4l-runtime/llvm-project` (llvmorg-14.0.6), per a4l's
+   `tools/aosp/glibc-arm64/README.md`. Any other host tool works too, as long
+   as the directory holds, per target architecture (`aarch64`, `x86_64`):
+   - `a4l-aosp-runtime-<arch>.tar.zst`: layout 3, as written by
+     meta-android-4-linux's `scripts/a4l-stage-aosp-runtime.sh`
+   - `a4l-aosp-runtime-<arch>.bionic-offsets.h`: written beside it
+   The runtime must be staged from AOSP `android-13.0.0_r84` and from the a4l
+   commit in `A4L_SRCREV`, or the recipe refuses it. Optionally pin the
+   tarball with `A4L_AOSP_RUNTIME_SHA256:aarch64 = "<sha256>"`.
+
+With both, `APERTA_ANDROID` (`conf/layer.conf`) becomes `packagegroup-a4l` and
+every smart-* image gains Android app support, and requires `vulkan` in
+`DISTRO_FEATURES`. Set `APERTA_ANDROID = ""` to opt out. On the target:
+
+```sh
+a4l-run app.apk --present                         # phone, tablet (Phosh)
+KIOSK_APP=a4l-run /path/app.apk --present         # TV, car: /etc/default/cage-kiosk
+```
+
+a4l is built with its automotive profile (Car App Library host) by default,
+which the smart-car image uses for Android Automotive apps. Its zero-copy
+Vulkan path needs Skia, built with clang: on scarthgap add meta-clang, or a4l
+falls back to `wl_shm` presentation.
+
+## Layer dependencies (add to bblayers.conf)
+
+- poky / openembedded-core — https://github.com/openembedded/openembedded-core
+- meta-openembedded (meta-oe, meta-python, meta-networking, meta-multimedia, meta-gnome) — https://github.com/openembedded/meta-openembedded
+- **meta-wayland — https://codeberg.org/flk/meta-wayland (Codeberg, not GitHub)**
+- optional: meta-android-4-linux (Android apps), meta-browser (Firefox),
+  meta-kodi or meta-kde (10-foot UI for the TV kiosk)
+- your BSP layer (kernel, bootloader, DTB)
+
+Pin every layer to the same release branch (`scarthgap`, `walnascar` or
+`wrynose`).
+
+## Build
+
+```sh
+# in bblayers.conf: BBLAYERS += ".../meta-aperta"
+require conf/distro/include/aperta-features.inc   # or fold into your distro
+bitbake aperta-smart-phone-image
+bitbake aperta-smart-tablet-image
+bitbake aperta-smart-tv-image
+bitbake aperta-smart-car-image
+```
+
+`aperta-features.inc` keeps the `x11` distro feature for the X11 *libraries*
+only: meta-gnome's gnome-desktop, which Phosh needs, requires it. No image
+installs an X server.
+
+Optional extras for handhelds go in `APERTA_HANDHELD_EXTRA`, e.g.
+`iio-sensor-proxy` (auto-rotation) from a layer that provides it.
+
+## Before first build: pin the recipes
+
+The app recipes build as-is (`SRCREV = "${AUTOREV}"` fetches the latest commit),
+but that is not reproducible. To pin them to real commit hashes, on a machine
+with network access to the upstreams run:
+
+```sh
+./tools/pin-srcrev.sh            # pin each recipe to the tag named by its PV
+./tools/pin-srcrev.sh --latest   # or pin to each repo's newest semver tag
+```
+
+`LIC_FILES_CHKSUM` is set to the standard verbatim-license md5 (GPLv3/GPLv2/
+MPL-2.0). If a project ships a slightly different license file, the fetch fails
+and bitbake prints the correct md5 — paste it in. Confirm each recipe's
+`DEPENDS` against the project's current `meson.build`; search
+https://layers.openembedded.org for any dependency's exact layer/version.
+
+## Not in this layer (device enablement)
+
+Per-device work that is not a package: kernel + DTB, ALSA UCM profiles, modem
+firmware (rmtfs/tqftpserv/pd-mapper for Qualcomm), projector keystone/
+autofocus/HDMI-CEC, and vehicle CAN/GNSS wiring. These belong in your BSP
+layer.
+
+## License
+
+Layer metadata: MIT (see COPYING.MIT). Each recipe carries its upstream's
+license.
