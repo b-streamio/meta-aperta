@@ -76,6 +76,25 @@ else
         $I/frameworks/base/core/jni/libandroid_runtime/${G}_shared/libandroid_runtime.so \
         $I/vendor/acl/graphics_jni/libacl_graphics_jni/${G}_shared/libacl_graphics_jni.so \
         $I/vendor/acl/gles_jni/libacl_gles_jni/${G}_shared/libacl_gles_jni.so
+
+    # bionic for a Linux arm64 host, which runs the apps' own native code: what
+    # a4l's tools/stage-bionic-runtime.sh stages for ACL_BIONIC_ARCH=arm64
+    B=linux_bionic_arm64
+    HOST_CROSS_OS=linux_bionic HOST_CROSS_ARCH=arm64 ALLOW_MISSING_DEPENDENCIES=true \
+    m -j"$JOBS" --skip-soong-tests --soong-only \
+        $I/bionic/linker/linker/$B/linker64 \
+        $I/bionic/libc/crtbegin_dynamic/$B/crtbegin_dynamic.o \
+        $I/bionic/libc/crtend_android/$B/obj/bionic/libc/arch-common/bionic/crtend.o \
+        $I/bionic/libc/crtbegin_so/$B/crtbegin_so.o \
+        $I/bionic/libc/crtend_so/$B/obj/bionic/libc/arch-common/bionic/crtend_so.o \
+        $I/bionic/libc/libc/${B}_shared/libc.so \
+        $I/bionic/libm/libm/${B}_shared/libm.so \
+        $I/bionic/libdl/libdl/${B}_shared/libdl.so \
+        $I/system/logging/liblog/liblog/${B}_shared/liblog.so \
+        $I/bionic/linker/ld-android/${B}_shared/ld-android.so \
+        $I/external/libcxx/libc++/${B}_shared/libc++.so \
+        $I/external/zlib/libz/${B}_shared/libz-host.so \
+        out/soong/ndk_headers.timestamp
 fi
 
 mkdir -p $OUT
