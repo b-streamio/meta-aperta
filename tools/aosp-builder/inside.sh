@@ -31,7 +31,8 @@ repo sync -c -j"$JOBS" --no-tags --optimized-fetch
 # a4l's JNI libraries are built in the tree, from the checkout's sources.
 ACL_AOSP_ROOT=$AOSP $W/a4l/tools/sync-aosp-jni.sh
 
-set +u; source build/envsetup.sh && lunch aosp_x86_64-eng; set -u
+# envsetup.sh, lunch and m read unset variables (TOP...): no nounset from here
+set +u; source build/envsetup.sh && lunch aosp_x86_64-eng
 BOOT_JARS="framework-minus-apex framework-graphics ext telephony-common voip-common ims-common"
 m -j"$JOBS" build-art-host framework-res fonts.xml $BOOT_JARS ${AOSP_EXTRA_MODULES:-}
 
