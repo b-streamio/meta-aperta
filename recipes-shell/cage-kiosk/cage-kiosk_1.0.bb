@@ -19,14 +19,12 @@ RDEPENDS:${PN} = "cage"
 SYSTEMD_SERVICE:${PN} = "cage-kiosk.service"
 SYSTEMD_AUTO_ENABLE = "enable"
 
-# NOTE: on walnascar (Yocto 5.2) file:// sources unpack to ${UNPACKDIR};
-# on scarthgap they unpack to ${WORKDIR}. Adjust if your release complains.
 do_install() {
     install -d ${D}${systemd_system_unitdir}
-    install -m 0644 ${WORKDIR}/cage-kiosk.service ${D}${systemd_system_unitdir}/
+    install -m 0644 ${UNPACKDIR}/cage-kiosk.service ${D}${systemd_system_unitdir}/
 
     install -d ${D}${sysconfdir}/default
-    install -m 0644 ${WORKDIR}/cage-kiosk.env ${D}${sysconfdir}/default/cage-kiosk
+    install -m 0644 ${UNPACKDIR}/cage-kiosk.env ${D}${sysconfdir}/default/cage-kiosk
 }
 
 FILES:${PN} += "${systemd_system_unitdir} ${sysconfdir}/default/cage-kiosk"
