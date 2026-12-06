@@ -24,7 +24,6 @@ SRC_URI = "gitsm://gitlab.gnome.org/World/Chatty.git;protocol=https;branch=main"
 # PIN: replace AUTOREV with the git revision of tag v${PV} for reproducible builds
 SRCREV = "${AUTOREV}"
 PV = "0.8.6"
-S = "${WORKDIR}/git"
 
 FILES:${PN} += "${datadir}"
 

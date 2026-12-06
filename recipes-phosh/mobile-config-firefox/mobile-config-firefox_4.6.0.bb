@@ -9,7 +9,6 @@ SRC_URI = "git://gitlab.com/postmarketOS/mobile-config-firefox.git;protocol=http
 # PIN: replace AUTOREV with the git revision of tag ${PV}
 SRCREV = "${AUTOREV}"
 PV = "4.6.0"
-S = "${WORKDIR}/git"
 
 # No compilation: this installs an autoconfig (autoconfig.js + mobile-config
 # .cfg) plus a userchrome into the Firefox install tree. The upstream Makefile

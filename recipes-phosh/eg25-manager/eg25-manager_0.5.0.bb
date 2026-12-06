@@ -19,7 +19,6 @@ SRC_URI = "git://gitlab.com/mobian1/devices/eg25-manager.git;protocol=https;bran
 # PIN: replace AUTOREV with the git revision of tag ${PV}
 SRCREV = "${AUTOREV}"
 PV = "0.5.0"
-S = "${WORKDIR}/git"
 
 # Device-specific: only install on boards that actually carry an EG25 modem
 # (most PinePhone-class devices). Pulled in via RRECOMMENDS, not RDEPENDS.

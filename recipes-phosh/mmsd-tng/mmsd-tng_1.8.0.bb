@@ -16,7 +16,6 @@ SRC_URI = "git://gitlab.com/kop316/mmsd.git;protocol=https;branch=master"
 # PIN: replace AUTOREV with the git revision of tag ${PV}
 SRCREV = "${AUTOREV}"
 PV = "1.8.0"
-S = "${WORKDIR}/git"
 
 # D-Bus activated service
 FILES:${PN} += "${datadir}/dbus-1 ${systemd_user_unitdir}"

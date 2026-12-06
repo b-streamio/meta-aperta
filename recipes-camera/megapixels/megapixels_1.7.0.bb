@@ -21,7 +21,6 @@ SRC_URI = "git://gitlab.com/megapixels-org/Megapixels.git;protocol=https;branch=
 # PIN: replace AUTOREV with the git revision of tag ${PV}
 SRCREV = "${AUTOREV}"
 PV = "1.7.0"
-S = "${WORKDIR}/git"
 
 # Camera tuning is per-sensor: ships config under /usr/share/megapixels; the
 # per-device .ini must match the board's sensor (device enablement, not here).
