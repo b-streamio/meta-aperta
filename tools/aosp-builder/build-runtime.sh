@@ -22,6 +22,8 @@ WORK=$BUILDDIR/a4l-runtime
 CONTAINER=aperta-aosp13
 A4L_SRCREV=${A4L_SRCREV:-a8c1230a83a8d3e0ca2746a789b7d7bb9e05bd3d}  # = meta-android-4-linux A4L_SRCREV
 JOBS=${JOBS:-4}
+# the a4l patches, the ones the a4l bbappend applies to the executable too
+A4L_PATCHES=$HERE/../../dynamic-layers/android-4-linux-layer/recipes-android/a4l/a4l
 
 export UDOCKER_DIR=$BUILDDIR/udocker
 UDOCKER=${HOSTTOOLS_DIR:-$BUILDDIR/tmp/hosttools}/udocker
@@ -44,7 +46,7 @@ fi
 # inside.sh writes git config --global: a home in the work directory
 mkdir -p "$WORK/home"
 exec "$UDOCKER" run --user="$(id -u)" -v "$WORK:/work" --workdir=/work -e HOME=/work/home \
-    -v "$HERE:/tools-aosp" -e GOGC="${GOGC:-}" -e GOMEMLIMIT="${GOMEMLIMIT:-}" \
+    -v "$HERE:/tools-aosp" -v "$A4L_PATCHES:/a4l-patches" -e GOGC="${GOGC:-}" -e GOMEMLIMIT="${GOMEMLIMIT:-}" \
     -e ARCH="$ARCH" -e A4L_SRCREV="$A4L_SRCREV" -e JOBS="$JOBS" \
     -e AOSP_EXTRA_MODULES="${AOSP_EXTRA_MODULES:-}" \
     $CONTAINER /bin/bash /work/inside.sh

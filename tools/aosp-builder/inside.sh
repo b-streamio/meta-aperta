@@ -19,11 +19,11 @@ git config --global color.ui false
 
 [ -d $W/a4l/.git ] || git clone -q $A4L_URL $W/a4l
 git -C $W/a4l fetch -q origin && git -C $W/a4l checkout -q -f "$A4L_SRCREV"
-# a4l changes Aperta carries until a4l has them (a4l-patches/): an app store
+# a4l changes Aperta carries until a4l has them (the patches of the a4l bbappend, mounted at /a4l-patches): an app store
 # installs apps through PackageInstaller and phosh lists them. Applied to a
 # clean checkout each run; the staged runtime then reads as a4l_dirty=yes
 git -C $W/a4l clean -q -f -d
-for p in /tools-aosp/a4l-patches/*.patch; do
+for p in /a4l-patches/*.patch; do
     git -C $W/a4l apply "$p"
 done
 [ -d $W/meta-android-4-linux/.git ] || git clone -q --depth 1 $META_URL $W/meta-android-4-linux

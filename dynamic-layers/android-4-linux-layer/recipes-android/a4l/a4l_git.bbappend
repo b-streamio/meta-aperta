@@ -13,3 +13,16 @@ PACKAGECONFIG:remove = "${@'' if d.getVar('APERTA_A4L_HAS_CLANG') else 'skia'}"
 RRECOMMENDS:${PN}:append = " \
     ${@bb.utils.contains('DISTRO_FEATURES', 'pulseaudio', 'alsa-plugins-pulseaudio-conf', '', d)} \
 "
+
+# a4l changes Aperta carries until a4l has them: an app store installs apps
+# through PackageInstaller and phosh lists them. The runtime builder
+# (a4l-aosp-runtime-build) applies the same files to its a4l checkout, so the
+# executable and the runtime's jars agree.
+FILESEXTRAPATHS:prepend := "${THISDIR}/a4l:"
+SRC_URI += " \
+    file://0001-pkg-PackageInstaller-sessions-install-apps.patch \
+    file://0002-net-WorkManager-jobs-that-need-the-network-run.patch \
+    file://0003-storage-IStorageManager-answers-getVolumes-and-getAllocatableBytes.patch \
+    file://0004-pkg-getSharedLibraries-gives-no-libraries.patch \
+    file://0005-ndk-libnativewindow.so.patch \
+"
