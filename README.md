@@ -39,7 +39,7 @@ that already has a recipe is referenced from its own layer, never duplicated.
 
 | Provided here | Pulled from other layers |
 | --- | --- |
-| chatty, libphonenumber, phosh-mobile-settings, mmsd-tng, eg25-manager, mobile-config-firefox, megapixels, cage-kiosk | phosh, phoc, calls, squeekboard, feedbackd, callaudiod, gmobile, cage (meta-wayland) |
+| chatty, libphonenumber, mmsd-tng, eg25-manager, mobile-config-firefox, megapixels, cage-kiosk | phosh, phoc, phosh-mobile-settings, calls, squeekboard, feedbackd, callaudiod, gmobile, cage (meta-wayland) |
 | packagegroups and images above | a4l, a4l-skia, a4l-aosp-runtime, packagegroup-a4l (meta-android-4-linux) |
 | aperta-features.inc | ModemManager, NetworkManager (meta-networking); gnome-desktop (meta-gnome); gpsd, can-utils (meta-oe) |
 
