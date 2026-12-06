@@ -1,4 +1,8 @@
 # The session user has no password, and pam_unix refuses an empty one:
-# Phosh does not lock the screen
+# Phosh does not lock the screen, and unlocks with a swipe when it is locked
+# anyway (power menu, emergency calls)
 [org.gnome.desktop.screensaver]
 lock-enabled=false
+
+[sm.puri.phosh.lockscreen]
+require-unlock=false
