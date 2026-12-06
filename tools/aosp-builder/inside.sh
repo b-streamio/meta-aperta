@@ -6,6 +6,8 @@ set -euo pipefail
 
 : "${ARCH:?x86_64 or aarch64}" "${A4L_SRCREV:?}" "${JOBS:=4}"
 W=/work AOSP=/work/aosp OUT=/work/out
+# a4l's Java sources are UTF-8: javac reads them as US-ASCII without a locale
+export LANG=C.UTF-8 LC_ALL=C.UTF-8
 A4L_URL=https://github.com/android-4-linux/a4l.git
 META_URL=https://github.com/android-4-linux/meta-android-4-linux.git
 
