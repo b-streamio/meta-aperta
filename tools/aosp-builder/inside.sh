@@ -33,11 +33,20 @@ repo sync -c -j"$JOBS" --no-tags --optimized-fetch
 git -C build/soong apply --reverse --check /tools-aosp/soong-go-memory.patch 2>/dev/null ||
     git -C build/soong apply /tools-aosp/soong-go-memory.patch
 
+# The Vulkan Ganesh backend in the host libskia (CPU-only in AOSP), which
+# libacl_graphics_jni links: a4l tools/aosp/patches/README.md
+SKIA_PATCH=$W/a4l/tools/aosp/patches/external-skia-host-vulkan.patch
+git -C external/skia apply --reverse --check "$SKIA_PATCH" 2>/dev/null ||
+    git -C external/skia apply "$SKIA_PATCH"
+
 # a4l's JNI libraries are built in the tree, from the checkout's sources.
 ACL_AOSP_ROOT=$AOSP $W/a4l/tools/sync-aosp-jni.sh
 
 # envsetup.sh, lunch and m read unset variables (TOP...): no nounset from here
 set +u; source build/envsetup.sh && lunch aosp_x86_64-eng
+# the x86 build needs the tree without the glibc arm64 host target of an
+# earlier aarch64 run (a4l tools/aosp/glibc-arm64/README.md); no-op otherwise
+$W/a4l/tools/aosp/glibc-arm64/apply.sh --revert $AOSP
 BOOT_JARS="framework-minus-apex framework-graphics ext telephony-common voip-common ims-common"
 m -j"$JOBS" build-art-host framework-res fonts.xml $BOOT_JARS ${AOSP_EXTRA_MODULES:-}
 
