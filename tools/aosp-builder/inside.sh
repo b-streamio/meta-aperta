@@ -5,7 +5,8 @@
 set -euo pipefail
 
 : "${ARCH:?x86_64 or aarch64}" "${A4L_SRCREV:?}" "${JOBS:=4}"
-W=/work AOSP=/work/aosp OUT=/work/out
+# not OUT: lunch sets it to the product directory
+W=/work AOSP=/work/aosp RUNTIME_OUT=/work/out
 # a4l's Java sources are UTF-8: javac reads them as US-ASCII without a locale
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 A4L_URL=https://github.com/android-4-linux/a4l.git
@@ -100,7 +101,7 @@ else
         out/soong/ndk_headers.timestamp
 fi
 
-mkdir -p $OUT
+mkdir -p $RUNTIME_OUT
 $W/meta-android-4-linux/scripts/a4l-stage-aosp-runtime.sh --arch "$ARCH" \
     --a4l $W/a4l --aosp $AOSP --webview --boot-image \
-    --out $OUT/a4l-aosp-runtime-"$ARCH".tar.zst
+    --out $RUNTIME_OUT/a4l-aosp-runtime-"$ARCH".tar.zst
