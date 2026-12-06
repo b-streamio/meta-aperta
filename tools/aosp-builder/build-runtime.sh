@@ -37,7 +37,9 @@ if ! "$UDOCKER" inspect $CONTAINER >/dev/null 2>&1; then
     "$UDOCKER" run --user=root -v "$HERE:/tools" $CONTAINER /bin/sh /tools/provision.sh
 fi
 
-exec "$UDOCKER" run --user="$(id -u)" -v "$WORK:/work" --workdir=/work \
+# inside.sh writes git config --global: a home in the work directory
+mkdir -p "$WORK/home"
+exec "$UDOCKER" run --user="$(id -u)" -v "$WORK:/work" --workdir=/work -e HOME=/work/home \
     -e ARCH="$ARCH" -e A4L_SRCREV="$A4L_SRCREV" -e JOBS="$JOBS" \
     -e AOSP_EXTRA_MODULES="${AOSP_EXTRA_MODULES:-}" \
     $CONTAINER /bin/bash /work/inside.sh
