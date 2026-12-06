@@ -50,7 +50,10 @@ set +u; source build/envsetup.sh && lunch aosp_x86_64-eng
 # earlier aarch64 run (a4l tools/aosp/glibc-arm64/README.md); no-op otherwise
 $W/a4l/tools/aosp/glibc-arm64/apply.sh --revert $AOSP
 BOOT_JARS="framework-minus-apex framework-graphics ext telephony-common voip-common ims-common"
-m -j"$JOBS" build-art-host framework-res fonts.xml $BOOT_JARS ${AOSP_EXTRA_MODULES:-}
+# the fonts of a4l's tools/aosp/fonts-min.xml, which staging takes from the
+# product's system/fonts
+FONTS="DroidSansMono.ttf NotoSerif-Regular.ttf Roboto-Regular.ttf RobotoStatic-Regular.ttf"
+m -j"$JOBS" build-art-host framework-res fonts.xml $FONTS $BOOT_JARS ${AOSP_EXTRA_MODULES:-}
 
 if [ "$ARCH" = x86_64 ]; then
     m -j"$JOBS" libandroid_runtime libacl_graphics_jni libacl_gles_jni
