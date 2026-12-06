@@ -1,11 +1,13 @@
-SUMMARY = "Phosh touch shell shared by Aperta phones and tablets"
+SUMMARY = "Phosh touch shell shared by Aperta phones, tablets and TVs"
 LICENSE = "MIT"
 
 inherit packagegroup
 
-# phosh, phoc, squeekboard, feedbackd, gmobile come from meta-wayland.
+# phosh, phoc, squeekboard, feedbackd, gmobile come from meta-wayland;
+# phosh-launcher starts the session at boot.
 RDEPENDS:${PN} = " \
     phosh \
+    phosh-launcher \
     phoc \
     squeekboard \
     feedbackd \

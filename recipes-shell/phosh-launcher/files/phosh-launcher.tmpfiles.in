@@ -1,0 +1,3 @@
+# The home directory of the Phosh session user: with ostree, /home is on /var,
+# which the image does not fill, so it is created at boot
+d /home/@USER@ 0700 @USER@ @USER@ -

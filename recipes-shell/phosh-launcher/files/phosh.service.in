@@ -1,0 +1,38 @@
+[Unit]
+Description=Phosh touch shell (Aperta)
+Documentation=https://gitlab.gnome.org/World/Phosh/phosh
+# on the first virtual console, in place of its getty and of the kiosk
+Conflicts=getty@tty1.service cage-kiosk.service
+After=getty@tty1.service systemd-user-sessions.service
+# D-Bus is necessary for contacting logind, which the session needs
+Wants=dbus.socket
+After=dbus.socket
+# the home directory (tmpfiles, /home is on /var with ostree)
+After=systemd-tmpfiles-setup.service
+ConditionPathExists=/dev/tty0
+
+[Service]
+Environment=LANG=C.UTF-8
+Environment=XDG_CURRENT_DESKTOP=Phosh:GNOME
+Environment=XDG_SESSION_DESKTOP=phosh
+Environment=XDG_SESSION_TYPE=wayland
+# phoc, gnome-session and phosh
+ExecStart=@BINDIR@/phosh-session
+User=@USER@
+PAMName=login
+WorkingDirectory=~
+Restart=always
+RestartSec=5s
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+# fail to start if not controlling the tty
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+
+[Install]
+WantedBy=multi-user.target
