@@ -9,7 +9,7 @@ apt-get install -y --no-install-recommends \
     git-core gnupg flex bison build-essential zip unzip curl zlib1g-dev \
     libc6-dev-i386 lib32z1-dev libgl1-mesa-dev libx11-dev x11proto-core-dev \
     libxml2-utils xsltproc fontconfig python3 python-is-python3 rsync \
-    ca-certificates openjdk-17-jdk-headless zstd file libncurses5
+    ca-certificates openjdk-17-jdk-headless zstd file libncurses5 cmake
 curl -fsSo /usr/local/bin/repo https://storage.googleapis.com/git-repo-downloads/repo
 chmod 0755 /usr/local/bin/repo
 rm -rf /var/lib/apt/lists/*

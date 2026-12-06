@@ -30,6 +30,8 @@ UDOCKER=${HOSTTOOLS_DIR:-$BUILDDIR/tmp/hosttools}/udocker
 
 mkdir -p "$WORK"
 cp "$HERE/inside.sh" "$WORK/inside.sh"
+# the arm64 sysroot and llvm-project of a4l's glibc arm64 host ART
+[ "$ARCH" != aarch64 ] || "$HERE/arm64-prereqs.sh" "$WORK"
 echo "aosp-builder: $ARCH, udocker $UDOCKER_DIR, work $WORK"
 
 if ! "$UDOCKER" inspect $CONTAINER >/dev/null 2>&1; then

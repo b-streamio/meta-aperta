@@ -66,9 +66,13 @@ meta-aperta reuses them instead of copying them:
    udocker keeps its images and containers in `${BUILDDIR}/udocker`; the AOSP
    tree (shallow, at a4l's pinned manifest) and the output go to
    `${BUILDDIR}/a4l-runtime`. It needs ~250 GB and 32 GB RAM, takes hours and
-   resumes. aarch64 also needs `a4l-runtime/arm64-sysroot` and
-   `a4l-runtime/llvm-project` (llvmorg-14.0.6), per a4l's
-   `tools/aosp/glibc-arm64/README.md`. Any other host tool works too, as long
+   resumes. For aarch64 it also fetches what a4l's
+   `tools/aosp/glibc-arm64/README.md` needs: `a4l-runtime/arm64-sysroot`
+   (glibc 2.31 and GCC 10, Debian bullseye's arm64 packages) and
+   `a4l-runtime/llvm-project` (llvmorg-14.0.6), with
+   `tools/aosp-builder/arm64-prereqs.sh`. Below 32 GB of RAM, cap the
+   analysis memory, e.g. `GOGC=50 GOMEMLIMIT=14GiB build-runtime.sh aarch64`.
+   Any other host tool works too, as long
    as the directory holds, per target architecture (`aarch64`, `x86_64`):
    - `a4l-aosp-runtime-<arch>.tar.zst`: layout 3, as written by
      meta-android-4-linux's `scripts/a4l-stage-aosp-runtime.sh`
