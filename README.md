@@ -87,7 +87,7 @@ every smart-* image gains Android app support, and requires `vulkan` in
 
 ```sh
 a4l-run app.apk --present                         # phone, tablet (Phosh)
-KIOSK_APP=a4l-run /path/app.apk --present         # TV, car: /etc/default/cage-kiosk
+KIOSK_APP=a4l-run /path/app.apk --present         # car, TV with APERTA_KIOSK_APP: /etc/default/cage-kiosk
 ```
 
 a4l is built with its automotive profile (Car App Library host) by default,
