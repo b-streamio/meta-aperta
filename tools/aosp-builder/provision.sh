@@ -1,7 +1,7 @@
 #!/bin/sh
-# Packages of the AOSP 13 build environment (source.android.com, "Establishing
-# a build environment"), plus what the a4l staging scripts use. Run in the
-# udocker container by build-runtime.sh, run as root.
+# Packages of the AOSP build environment (source.android.com, "Establishing
+# a build environment"), plus what the a4l staging scripts use. Run as root
+# in the udocker container by build-runtime.sh, once.
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
@@ -13,3 +13,5 @@ apt-get install -y --no-install-recommends \
 curl -fsSo /usr/local/bin/repo https://storage.googleapis.com/git-repo-downloads/repo
 chmod 0755 /usr/local/bin/repo
 rm -rf /var/lib/apt/lists/*
+# build-runtime.sh provisions until this is here
+touch /etc/aperta-provisioned

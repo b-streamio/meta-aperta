@@ -1,29 +1,27 @@
 #!/bin/sh
-# Build the a4l AOSP runtime for A4L_AOSP_RUNTIME_DIR in a udocker container
-# (no root, no daemon). udocker comes from HOSTTOOLS (conf/layer.conf), and
-# everything lives in the Yocto build directory:
+# Build the a4l AOSP runtime into ${BUILDDIR}/a4l-runtime/out in a udocker
+# container (no root, no daemon). Run by bitbake: a4l-aosp-runtime-build
+# fetches and patches what it builds from and passes it here. Everything
+# else lives in the Yocto build directory, so a run resumes the last one:
 #   ${BUILDDIR}/udocker      udocker's metadata: images, containers (UDOCKER_DIR)
-#   ${BUILDDIR}/a4l-runtime  the AOSP tree, a4l checkout and the staged output
+#   ${BUILDDIR}/a4l-runtime  the AOSP tree and the staged output
 #
-# After oe-init-build-env and one bitbake run (which links HOSTTOOLS):
-#   meta-aperta/tools/aosp-builder/build-runtime.sh [aarch64|x86_64]
-# Then, in conf/local.conf:  A4L_AOSP_RUNTIME_DIR = "${TOPDIR}/a4l-runtime/out"
-#
-# Needs ~250 GB free and 32 GB RAM (16 GB + swap at least); it takes hours and
-# resumes where it stopped. With less RAM, cap the soong analysis (about 21 GB
-# by default) through the Go garbage collector, e.g.:
-#   GOGC=50 GOMEMLIMIT=14GiB build-runtime.sh aarch64
+# Usage: build-runtime.sh <aarch64|x86_64>, with in the environment:
+#   BUILDDIR       the Yocto build directory
+#   A4L_SRC        the a4l checkout to build from, patched
+#   A4L_META       meta-android-4-linux, for its staging script
+#   AOSP_PATCHES   patches of the AOSP tree: <project>/<name>.patch
+#   AOSP_IMAGE     the container image the AOSP build runs on
+#   ARM64_DEBS, LLVM_TARBALL  for aarch64: what arm64-prereqs.sh unpacks
+#   JOBS, GOGC, GOMEMLIMIT    parallel jobs, the soong analysis' Go collector
+#   HOSTTOOLS_DIR  where bitbake linked udocker (else udocker from PATH)
 set -eu
 
-ARCH=${1:-aarch64}
+ARCH=${1:?usage: build-runtime.sh <aarch64|x86_64>}
 HERE=$(cd "$(dirname "$0")" && pwd)
-BUILDDIR=${BUILDDIR:?run after oe-init-build-env}
+: "${BUILDDIR:?}" "${A4L_SRC:?}" "${A4L_META:?}" "${AOSP_PATCHES:?}" "${AOSP_IMAGE:?}"
 WORK=$BUILDDIR/a4l-runtime
-CONTAINER=aperta-aosp13
-A4L_SRCREV=${A4L_SRCREV:-a8c1230a83a8d3e0ca2746a789b7d7bb9e05bd3d}  # = meta-android-4-linux A4L_SRCREV
-JOBS=${JOBS:-4}
-# the a4l patches, the ones the a4l bbappend applies to the executable too
-A4L_PATCHES=$HERE/../../dynamic-layers/android-4-linux-layer/recipes-android/a4l/a4l
+CONTAINER=aperta-aosp-builder
 
 export UDOCKER_DIR=$BUILDDIR/udocker
 UDOCKER=${HOSTTOOLS_DIR:-$BUILDDIR/tmp/hosttools}/udocker
@@ -31,22 +29,26 @@ UDOCKER=${HOSTTOOLS_DIR:-$BUILDDIR/tmp/hosttools}/udocker
     { echo "aosp-builder: no udocker in HOSTTOOLS or PATH" >&2; exit 1; }
 
 mkdir -p "$WORK"
-cp "$HERE/inside.sh" "$WORK/inside.sh"
 # the arm64 sysroot and llvm-project of a4l's glibc arm64 host ART
-[ "$ARCH" != aarch64 ] || "$HERE/arm64-prereqs.sh" "$WORK"
+[ "$ARCH" != aarch64 ] || "$HERE/arm64-prereqs.sh" "$WORK" "${ARM64_DEBS:?}" "${LLVM_TARBALL:?}"
 echo "aosp-builder: $ARCH, udocker $UDOCKER_DIR, work $WORK"
 
 if ! "$UDOCKER" inspect $CONTAINER >/dev/null 2>&1; then
-    "$UDOCKER" pull ubuntu:22.04
-    "$UDOCKER" create --name=$CONTAINER ubuntu:22.04
+    "$UDOCKER" pull "$AOSP_IMAGE"
+    "$UDOCKER" create --name=$CONTAINER "$AOSP_IMAGE"
     "$UDOCKER" setup --execmode="${UDOCKER_MODE:-P1}" $CONTAINER
+fi
+# provision.sh marks the container once it has run to its end: an
+# interrupted one runs again
+if ! "$UDOCKER" run --user=root $CONTAINER /bin/test -f /etc/aperta-provisioned >/dev/null 2>&1; then
     "$UDOCKER" run --user=root -v "$HERE:/tools" $CONTAINER /bin/sh /tools/provision.sh
 fi
 
 # inside.sh writes git config --global: a home in the work directory
 mkdir -p "$WORK/home"
-exec "$UDOCKER" run --user="$(id -u)" -v "$WORK:/work" --workdir=/work -e HOME=/work/home \
-    -v "$HERE:/tools-aosp" -v "$A4L_PATCHES:/a4l-patches" -e GOGC="${GOGC:-}" -e GOMEMLIMIT="${GOMEMLIMIT:-}" \
-    -e ARCH="$ARCH" -e A4L_SRCREV="$A4L_SRCREV" -e JOBS="$JOBS" \
+exec "$UDOCKER" run --user="$(id -u)" --workdir=/work -e HOME=/work/home \
+    -v "$WORK:/work" -v "$HERE:/tools" -v "$A4L_SRC:/a4l" -v "$A4L_META:/meta-a4l" \
+    -v "$AOSP_PATCHES:/aosp-patches" \
+    -e ARCH="$ARCH" -e JOBS="${JOBS:-4}" -e GOGC="${GOGC:-}" -e GOMEMLIMIT="${GOMEMLIMIT:-}" \
     -e AOSP_EXTRA_MODULES="${AOSP_EXTRA_MODULES:-}" \
-    $CONTAINER /bin/bash /work/inside.sh
+    $CONTAINER /bin/bash /tools/inside.sh
