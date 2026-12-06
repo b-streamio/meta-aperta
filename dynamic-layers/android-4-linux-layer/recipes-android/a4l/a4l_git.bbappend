@@ -26,3 +26,7 @@ SRC_URI += " \
     file://0004-pkg-getSharedLibraries-gives-no-libraries.patch \
     file://0005-ndk-libnativewindow.so.patch \
 "
+
+# The bionic layout header, from the runtime builder
+APERTA_A4L_RUNTIME_UNPACK = "offsets"
+require ../a4l-runtime-built.inc
