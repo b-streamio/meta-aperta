@@ -57,29 +57,33 @@ meta-aperta reuses them instead of copying them:
    lives in `dynamic-layers/android-4-linux-layer/` and is parsed only then:
    `a4l-compat.inc` lets the wrynose recipes build on older releases,
    NetworkManager becomes a4l's network backend, ALSA is routed to PulseAudio.
-2. Build the AOSP runtime in the build directory with udocker (from
-   HOSTTOOLS; no root) and point the build at it:
-   ```sh
-   meta-aperta/tools/aosp-builder/build-runtime.sh aarch64   # or x86_64
-   # local.conf: A4L_AOSP_RUNTIME_DIR = "${TOPDIR}/a4l-runtime/out"
-   ```
-   udocker keeps its images and containers in `${BUILDDIR}/udocker`; the AOSP
-   tree (shallow, at a4l's pinned manifest) and the output go to
-   `${BUILDDIR}/a4l-runtime`. It needs ~250 GB and 32 GB RAM, takes hours and
-   resumes. For aarch64 it also fetches what a4l's
-   `tools/aosp/glibc-arm64/README.md` needs: `a4l-runtime/arm64-sysroot`
-   (glibc 2.31 and GCC 10, Debian bullseye's arm64 packages) and
-   `a4l-runtime/llvm-project` (llvmorg-14.0.6), with
-   `tools/aosp-builder/arm64-prereqs.sh`. Below 32 GB of RAM, cap the
-   analysis memory, e.g. `GOGC=50 GOMEMLIMIT=14GiB build-runtime.sh aarch64`.
-   Any other host tool works too, as long
-   as the directory holds, per target architecture (`aarch64`, `x86_64`):
+2. Point `A4L_AOSP_RUNTIME_DIR` at `${TOPDIR}/a4l-runtime/out`. bitbake
+   builds the AOSP runtime there with `a4l-aosp-runtime-build`
+   (`APERTA_A4L_RUNTIME_BUILD = "1"`, the default) before `a4l` and
+   `a4l-aosp-runtime` use it, and again when its inputs change:
+   - a4l at `A4L_SRCREV`, fetched and patched by the recipe with the patches
+     the `a4l` bbappend applies to the executable
+     (`recipes-android/a4l/a4l/`), so the runtime's jars match it
+   - the AOSP tree a4l pins (`tools/aosp/manifests/<tag>-pinned.xml` in a4l),
+     synced and built under udocker (from HOSTTOOLS; no root) by
+     `tools/aosp-builder/`, with the AOSP patches the recipe lists
+   - for aarch64, what a4l's `tools/aosp/glibc-arm64/README.md` needs:
+     Debian's arm64 glibc and GCC packages and llvm-project, fetched by the
+     recipe with their checksums
+   udocker keeps its images and containers in `${BUILDDIR}/udocker`, the AOSP
+   tree and the output are in `${BUILDDIR}/a4l-runtime`. The first run needs
+   ~250 GB and hours; later ones resume it. Jobs and the memory of the soong
+   analysis follow the host's RAM (`APERTA_AOSP_JOBS`, `APERTA_AOSP_GOGC`,
+   `APERTA_AOSP_GOMEMLIMIT`).
+   With `APERTA_A4L_RUNTIME_BUILD = "0"` the directory is used as it is,
+   whatever built it, as long as it holds, per target architecture
+   (`aarch64`, `x86_64`):
    - `a4l-aosp-runtime-<arch>.tar.zst`: layout 3, as written by
      meta-android-4-linux's `scripts/a4l-stage-aosp-runtime.sh`
    - `a4l-aosp-runtime-<arch>.bionic-offsets.h`: written beside it
-   The runtime must be staged from AOSP `android-13.0.0_r84` and from the a4l
-   commit in `A4L_SRCREV`, or the recipe refuses it. Optionally pin the
-   tarball with `A4L_AOSP_RUNTIME_SHA256:aarch64 = "<sha256>"`.
+   The runtime must be staged from the a4l commit in `A4L_SRCREV`, or the
+   recipe refuses it. Optionally pin the tarball with
+   `A4L_AOSP_RUNTIME_SHA256:aarch64 = "<sha256>"`.
 
 With both, `APERTA_ANDROID` (`conf/layer.conf`) becomes `packagegroup-a4l` and
 every smart-* image gains Android app support, and requires `vulkan` in
