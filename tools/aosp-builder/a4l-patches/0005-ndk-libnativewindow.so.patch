@@ -1,0 +1,50 @@
+ndk: libnativewindow.so
+
+A native library built against API 26+ DT_NEEDs it for ANativeWindow_* and
+AHardwareBuffer_* (YouTube's libgoogle3.so). a4l's libandroid.so implements those, so
+libnativewindow.so links it and holds no code.
+
+Upstream-Status: Pending
+
+diff --git a/src/ndk/bionic/acl_libnativewindow.c b/src/ndk/bionic/acl_libnativewindow.c
+new file mode 100644
+index 0000000..f2f0da6
+--- /dev/null
++++ b/src/ndk/bionic/acl_libnativewindow.c
+@@ -0,0 +1,16 @@
++// SPDX-License-Identifier: Apache-2.0
++// Provenance: original; the NDK's libnativewindow.so is the library the
++// <android/native_window.h> and <android/hardware_buffer.h> stable APIs link.
++// No GPL-3.0 sources.
++//
++// Staged as bionic libnativewindow.so. A native lib built against API 26+
++// DT_NEEDs it for ANativeWindow_* and AHardwareBuffer_* (YouTube's
++// libgoogle3.so), and fails to load without it. a4l implements those in its
++// libandroid.so (acl_libandroid.c), as Android's libandroid did before they
++// moved, so this library holds no code: it DT_NEEDs libandroid.so, and the
++// bionic linker resolves the app's references in the load group, where
++// libandroid.so's definitions are. libandroid.so defines no symbol versions,
++// so a reference that asks for the LIBNATIVEWINDOW version binds to them too.
++
++// An empty translation unit is not ISO C.
++typedef int acl_libnativewindow_t;
+diff --git a/tools/stage-bionic-runtime.sh b/tools/stage-bionic-runtime.sh
+index 3d83b52..12aba88 100755
+--- a/tools/stage-bionic-runtime.sh
++++ b/tools/stage-bionic-runtime.sh
+@@ -122,6 +122,7 @@ if [ "${ACL_BIONIC_ARCH:-x86_64}" = "arm64" ]; then
+       "libjnigraphics.so:acl_libjnigraphics.c:" \
+       "libmediandk.so:acl_libmediandk.c:$SYS/libandroid.so" \
+       "libaaudio.so:acl_libaaudio.c:$SYS/libandroid.so" \
++      "libnativewindow.so:acl_libnativewindow.c:$SYS/libandroid.so" \
+       "libwebviewchromium_plat_support.so:acl_libwebviewchromium_plat_support.c:" \
+       "libOpenSLES.so:acl_libopensles.c:-fvisibility=hidden $SYS/libandroid.so -Wl,--version-script=$HERE/../src/ndk/bionic/acl_libopensles.map" \
+       "libacl_sysprops.so:acl_system_properties.c:-fvisibility=hidden -Wl,-z,global"; do
+@@ -259,6 +260,7 @@ for pair in "libEGL.so:acl_egl_fwd.c:" "libGLESv2.so:acl_gles_fwd.c:$SYS/libEGL.
+             "libjnigraphics.so:acl_libjnigraphics.c:" \
+             "libmediandk.so:acl_libmediandk.c:$SYS/libandroid.so" \
+             "libaaudio.so:acl_libaaudio.c:$SYS/libandroid.so" \
++            "libnativewindow.so:acl_libnativewindow.c:$SYS/libandroid.so" \
+             "libwebviewchromium_plat_support.so:acl_libwebviewchromium_plat_support.c:" \
+             ${VK_FWD:+"$VK_FWD"}; do
+   gso="${pair%%:*}"; rest="${pair#*:}"; gsrc="${rest%%:*}"; gextra="${rest#*:}"

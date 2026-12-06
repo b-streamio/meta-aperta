@@ -1,0 +1,794 @@
+pkg: PackageInstaller installs an installer app's sessions
+
+An app store (Aurora) installs through PackageInstaller sessions. AppInstaller writes a
+session's base and split APKs to <apps>/<package>/ (ACL_APPS_DIR, else
+$XDG_DATA_HOME/a4l/apps), answers getSessionInfo and the session lists, reports the result
+to the installer's status receiver and its SessionCallback on the main thread, answers
+PackageManager for the apps it installed and starts each in one a4l-run, with its window
+(--present). DesktopInstall
+gives each a desktop entry and icon, so the desktop (phosh) lists it.
+
+Upstream-Status: Pending
+
+diff --git a/framework/acl_host/org/acl/internal/AppInstaller.java b/framework/acl_host/org/acl/internal/AppInstaller.java
+new file mode 100644
+index 0000000..60f612f
+--- /dev/null
++++ b/framework/acl_host/org/acl/internal/AppInstaller.java
+@@ -0,0 +1,551 @@
++// SPDX-License-Identifier: Apache-2.0
++// Provenance: original; the PackageInstaller session API of the Android SDK for what an
++// installer app expects. No GPL-3.0 sources.
++package org.acl.internal;
++
++import android.content.Intent;
++import android.content.IntentSender;
++import android.content.pm.ApplicationInfo;
++import android.content.pm.PackageInfo;
++import android.content.pm.PackageInstaller;
++import android.content.res.AssetManager;
++import android.content.res.XmlResourceParser;
++import android.os.ParcelFileDescriptor;
++
++import java.io.File;
++import java.io.FileInputStream;
++import java.io.FileOutputStream;
++import java.io.IOException;
++import java.nio.file.Files;
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++import java.util.TreeMap;
++
++/**
++ * The installs an installer app (an app store) asks PackageInstaller for: a session's base APK
++ * and config splits go to &lt;apps&gt;/&lt;package&gt;/ (base.apk, split_&lt;name&gt;.apk), where
++ * &lt;apps&gt; is ACL_APPS_DIR, else $XDG_DATA_HOME/a4l/apps,
++ * and the app gets a desktop entry (DesktopInstall) that starts it with a4l-run. The apps
++ * installed so answer PackageManager, and an Intent for one of them starts it in a4l-run.
++ *
++ * <p>One user and no confirmation: the installer app is one the user runs. The APKs are not
++ * verified here; the installer fetched them, and a4l-run checks the signature of the base
++ * before it runs it (--verify).
++ */
++final class AppInstaller {
++    private static final String NS = "http://schemas.android.com/apk/res/android";
++
++    private AppInstaller() {}
++
++    private static final class Session {
++        int id;
++        String appPackage;  // SessionParams.appPackageName, or null
++        PackageInstaller.SessionParams params;  // or null
++        volatile boolean sealed;  // committed
++        File dir;
++    }
++
++    // Guarded by themselves.
++    private static final Map<Integer, Session> sSessions = new HashMap<>();
++    private static final List<Object> sCallbacks = new ArrayList<>();  // IPackageInstallerCallback
++    private static int sNextId = (int) (System.currentTimeMillis() & 0xffff) + 1;
++
++    /** Where the installed apps are: ACL_APPS_DIR, else $XDG_DATA_HOME/a4l/apps. */
++    static File appsDir() {
++        final String dir = System.getenv("ACL_APPS_DIR");
++        if (dir != null && dir.startsWith("/")) return new File(dir);
++        final String xdg = System.getenv("XDG_DATA_HOME");
++        if (xdg != null && xdg.startsWith("/")) return new File(xdg, "a4l/apps");
++        final String home = System.getenv("HOME");
++        return new File(home != null && home.startsWith("/") ? home : "/tmp", ".local/share/a4l/apps");
++    }
++
++    static boolean validPackage(String pkg) {
++        return pkg != null && pkg.length() <= 255
++                && pkg.matches("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+");
++    }
++
++    private static File base(String pkg) {
++        return validPackage(pkg) ? new File(appsDir(), pkg + "/base.apk") : null;
++    }
++
++    static boolean installed(String pkg) {
++        final File b = base(pkg);
++        return b != null && b.isFile();
++    }
++
++    private static List<String> splits(String pkg) {
++        final List<String> out = new ArrayList<>();
++        final File[] files = new File(appsDir(), pkg).listFiles();
++        if (files == null) return out;
++        for (File f : files) {
++            if (f.getName().startsWith("split_") && f.getName().endsWith(".apk")) {
++                out.add(f.getPath());
++            }
++        }
++        java.util.Collections.sort(out);
++        return out;
++    }
++
++    // ── PackageInstaller ────────────────────────────────────────────────────────────────────
++
++    /** The IPackageInstaller behind the app's PackageInstaller. */
++    static Object packageInstaller(Class<?> iface, Object emptySlice) {
++        final android.os.IBinder binder = new android.os.Binder();
++        return java.lang.reflect.Proxy.newProxyInstance(iface.getClassLoader(),
++                new Class<?>[]{iface}, (p, m, a) -> {
++                    switch (m.getName()) {
++                        case "createSession":
++                            return create((PackageInstaller.SessionParams) a[0]);
++                        case "openSession":
++                            return session(m.getReturnType(), (Integer) a[0]);
++                        case "abandonSession":
++                            abandon((Integer) a[0]);
++                            return null;
++                        case "getSessionInfo":
++                            return info(get((Integer) a[0]));
++                        case "getMySessions":
++                        case "getAllSessions":
++                            return sessions();
++                        case "getStagedSessions":
++                            return emptySlice;
++                        case "registerCallback":
++                            synchronized (sCallbacks) { sCallbacks.add(a[0]); }
++                            return null;
++                        case "unregisterCallback":
++                            synchronized (sCallbacks) { sCallbacks.remove(a[0]); }
++                            return null;
++                        case "uninstall":
++                            // (versionedPackage, callerPackageName, flags, statusReceiver, userId)
++                            uninstall(((android.content.pm.VersionedPackage) a[0]).getPackageName(),
++                                    (IntentSender) a[3]);
++                            return null;
++                        case "asBinder":
++                            return binder;
++                        default:
++                            return HostBootstrap.defaultValue(m.getReturnType());
++                    }
++                });
++    }
++
++    private static int create(PackageInstaller.SessionParams params) throws IOException {
++        final Session s = new Session();
++        s.appPackage = params != null ? params.appPackageName : null;
++        s.params = params;
++        synchronized (sSessions) {
++            s.id = sNextId++;
++            sSessions.put(s.id, s);
++        }
++        s.dir = new File(appsDir(), ".session-" + s.id);
++        deleteTree(s.dir);
++        Files.createDirectories(s.dir.toPath());
++        callback("onSessionCreated", s.id, null);
++        android.util.Log.i("acl.install", "session " + s.id + " for " + s.appPackage);
++        return s.id;
++    }
++
++    private static Session get(int id) {
++        synchronized (sSessions) { return sSessions.get(id); }
++    }
++
++    // What getSessionInfo answers for a session that is open or committed. An installer asks
++    // before it commits (Aurora), and drops an install whose session it is not told of.
++    private static PackageInstaller.SessionInfo info(Session s) {
++        if (s == null) return null;
++        final PackageInstaller.SessionInfo si = new PackageInstaller.SessionInfo();
++        final PackageInstaller.SessionParams p = s.params;
++        si.sessionId = s.id;
++        si.appPackageName = s.appPackage;
++        si.installerPackageName = HostBootstrap.sAppContext != null
++                ? HostBootstrap.sAppContext.getPackageName() : null;
++        si.sealed = s.sealed;
++        si.active = s.sealed;
++        si.progress = s.sealed ? 0.8f : 0f;
++        if (p != null) {
++            si.mode = p.mode;
++            si.installReason = p.installReason;
++            si.installLocation = p.installLocation;
++            si.sizeBytes = p.sizeBytes;
++            si.appLabel = p.appLabel;
++        }
++        return si;
++    }
++
++    // The open and committed sessions, as getMySessions and getAllSessions give them.
++    private static android.content.pm.ParceledListSlice<PackageInstaller.SessionInfo> sessions() {
++        final List<PackageInstaller.SessionInfo> out = new ArrayList<>();
++        synchronized (sSessions) {
++            for (Session s : sSessions.values()) out.add(info(s));
++        }
++        return new android.content.pm.ParceledListSlice<>(out);
++    }
++
++    private static void abandon(int id) {
++        final Session s;
++        synchronized (sSessions) { s = sSessions.remove(id); }
++        if (s != null) deleteTree(s.dir);
++    }
++
++    // The IPackageInstallerSession a PackageInstaller.Session wraps.
++    private static Object session(Class<?> iface, int id) {
++        final Session s = get(id);
++        if (s == null) throw new SecurityException("no session " + id);
++        final android.os.IBinder binder = new android.os.Binder();
++        return java.lang.reflect.Proxy.newProxyInstance(iface.getClassLoader(),
++                new Class<?>[]{iface}, (p, m, a) -> {
++                    switch (m.getName()) {
++                        case "openWrite":
++                            return openWrite(s, (String) a[0], (Long) a[1]);
++                        case "write":  // (name, offset, length, fd)
++                            write(s, (String) a[0], (Long) a[1], (ParcelFileDescriptor) a[3]);
++                            return null;
++                        case "openRead":
++                            return ParcelFileDescriptor.open(file(s, (String) a[0]),
++                                    ParcelFileDescriptor.MODE_READ_ONLY);
++                        case "getNames": {
++                            final String[] names = s.dir.list();
++                            return names != null ? names : new String[0];
++                        }
++                        case "commit":
++                            commit(s, (IntentSender) a[0]);
++                            return null;
++                        case "abandon":
++                            abandon(s.id);
++                            return null;
++                        case "getParentSessionId":
++                            return -1;  // SessionInfo.INVALID_ID
++                        case "getChildSessionIds":
++                            return new int[0];
++                        case "asBinder":
++                            return binder;
++                        default:  // close, progress: nothing to do
++                            return HostBootstrap.defaultValue(m.getReturnType());
++                    }
++                });
++    }
++
++    private static File file(Session s, String name) throws IOException {
++        if (name == null || !name.matches("[A-Za-z0-9._-]+") || name.startsWith(".")) {
++            throw new IOException("not a session file name: " + name);
++        }
++        return new File(s.dir, name);
++    }
++
++    // What Session.openWrite writes into: the file itself where the framework takes a plain
++    // descriptor (fw.revocable_fd), else a FileBridge to it, which is what it reads by default.
++    private static ParcelFileDescriptor openWrite(Session s, String name, long offset)
++            throws Exception {
++        final ParcelFileDescriptor target = ParcelFileDescriptor.open(file(s, name),
++                ParcelFileDescriptor.MODE_READ_WRITE | ParcelFileDescriptor.MODE_CREATE);
++        if (offset > 0) {
++            android.system.Os.lseek(target.getFileDescriptor(), offset,
++                    android.system.OsConstants.SEEK_SET);
++        }
++        if (PackageInstaller.ENABLE_REVOCABLE_FD) return target;
++        final android.os.FileBridge bridge = new android.os.FileBridge();
++        bridge.setTargetFile(target);
++        bridge.start();
++        return bridge.getClientSocket();
++    }
++
++    private static void write(Session s, String name, long offset, ParcelFileDescriptor from)
++            throws IOException {
++        try (FileInputStream in = new ParcelFileDescriptor.AutoCloseInputStream(from);
++             java.io.RandomAccessFile out = new java.io.RandomAccessFile(file(s, name), "rw")) {
++            out.seek(Math.max(0, offset));
++            final byte[] buf = new byte[1 << 16];
++            for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
++        }
++    }
++
++    private static void commit(Session s, IntentSender receiver) {
++        s.sealed = true;
++        callback("onSessionActiveChanged", s.id, true);
++        new Thread(() -> {
++            String pkg = s.appPackage, err = null;
++            try {
++                pkg = install(s);
++                android.util.Log.i("acl.install", "installed " + pkg + " in " + appsDir());
++            } catch (Throwable t) {
++                err = t.getMessage() != null ? t.getMessage() : t.toString();
++                android.util.Log.w("acl.install", "session " + s.id + " failed: " + err);
++            }
++            abandon(s.id);
++            // On the main thread, as Android delivers the status broadcast to the installer's
++            // receiver; the session callbacks go on to their own Handler or Executor.
++            final String done = pkg, why = err;
++            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
++                status(receiver, s.id, done, why);
++                callback("onSessionFinished", s.id, why == null);
++            });
++        }, "a4l-install-" + s.id).start();
++    }
++
++    private static final class Manifest {
++        String pkg, split, versionName;
++        long versionCode;
++    }
++
++    private static Manifest manifest(File apk) throws Exception {
++        final AssetManager am = AssetManager.class.getDeclaredConstructor().newInstance();
++        try {
++            AssetManager.class.getMethod("addAssetPath", String.class).invoke(am, apk.getPath());
++            final XmlResourceParser xml = HostBootstrap.openBaseManifest(am, apk.getPath());
++            try {
++                for (int ev = xml.getEventType(); ev != XmlResourceParser.END_DOCUMENT;
++                     ev = xml.next()) {
++                    if (ev != XmlResourceParser.START_TAG || !"manifest".equals(xml.getName())) {
++                        continue;
++                    }
++                    final Manifest m = new Manifest();
++                    m.pkg = xml.getAttributeValue(null, "package");
++                    m.split = xml.getAttributeValue(null, "split");
++                    m.versionName = xml.getAttributeValue(NS, "versionName");
++                    m.versionCode = ((long) xml.getAttributeIntValue(NS, "versionCodeMajor", 0) << 32)
++                            | (xml.getAttributeIntValue(NS, "versionCode", 0) & 0xffffffffL);
++                    return m;
++                }
++            } finally {
++                xml.close();
++            }
++        } finally {
++            am.close();
++        }
++        throw new IOException(apk.getName() + " has no manifest");
++    }
++
++    // The session's APKs, as <package>/base.apk and split_<name>.apk, in place of what was
++    // installed for the package; then its desktop entry.
++    private static String install(Session s) throws Exception {
++        final File[] apks = s.dir.listFiles();
++        if (apks == null || apks.length == 0) throw new IOException("the session has no APK");
++        String pkg = null;
++        File base = null;
++        final Map<String, File> splits = new TreeMap<>();
++        for (File f : apks) {
++            final Manifest m = manifest(f);
++            if (pkg == null) pkg = m.pkg;
++            else if (!pkg.equals(m.pkg)) throw new IOException(f.getName() + " is " + m.pkg + "'s");
++            if (m.split == null) {
++                if (base != null) throw new IOException("the session has two base APKs");
++                base = f;
++            } else if (!m.split.matches("[A-Za-z0-9._-]+")) {
++                throw new IOException("not a split name: " + m.split);
++            } else {
++                splits.put(m.split, f);
++            }
++        }
++        if (!validPackage(pkg)) throw new IOException("not a package name: " + pkg);
++        if (s.appPackage != null && !s.appPackage.equals(pkg)) {
++            throw new IOException("the APKs are " + pkg + ", the session " + s.appPackage);
++        }
++        final File dest = new File(appsDir(), pkg);
++        if (base == null) {
++            // Splits for an app that is installed: they join its base.
++            if (!installed(pkg)) throw new IOException("the session has no base APK");
++        }
++        final File next = new File(appsDir(), "." + pkg + ".new");
++        final File old = new File(appsDir(), "." + pkg + ".old");
++        deleteTree(next);
++        deleteTree(old);
++        Files.createDirectories(next.toPath());
++        if (base != null) {
++            Files.move(base.toPath(), new File(next, "base.apk").toPath());
++        } else {
++            Files.copy(new File(dest, "base.apk").toPath(), new File(next, "base.apk").toPath());
++        }
++        for (Map.Entry<String, File> e : splits.entrySet()) {
++            Files.move(e.getValue().toPath(), new File(next, "split_" + e.getKey() + ".apk").toPath());
++        }
++        if (dest.exists()) Files.move(dest.toPath(), old.toPath());
++        Files.move(next.toPath(), dest.toPath());
++        deleteTree(old);
++
++        final StringBuilder exec = new StringBuilder();
++        final List<String> sp = splits(pkg);
++        if (!sp.isEmpty()) exec.append("env\nACL_SPLIT_APKS=").append(String.join(":", sp)).append('\n');
++        // --present: the app's window on the desktop, which a4l shows only when asked.
++        exec.append("a4l-run\n").append(new File(dest, "base.apk").getPath()).append("\n--present");
++        if (DesktopInstall.write("install", new File(dest, "base.apk").getPath(),
++                exec.toString()) != 0) {
++            android.util.Log.w("acl.install", pkg + ": no desktop entry");
++        }
++        return pkg;
++    }
++
++    private static void uninstall(String pkg, IntentSender receiver) {
++        String err = null;
++        if (!installed(pkg)) {
++            err = pkg + " is not installed";
++        } else {
++            DesktopInstall.removePackage(pkg);
++            deleteTree(new File(appsDir(), pkg));
++            android.util.Log.i("acl.install", "uninstalled " + pkg);
++        }
++        status(receiver, 0, pkg, err);
++    }
++
++    // What the installer app learns of a commit or an uninstall: the fill-in Intent of the
++    // IntentSender it gave, sent as Android sends it.
++    private static void status(IntentSender receiver, int session, String pkg, String err) {
++        if (receiver == null) return;
++        final Intent fill = new Intent();
++        fill.putExtra(PackageInstaller.EXTRA_SESSION_ID, session);
++        fill.putExtra(PackageInstaller.EXTRA_STATUS,
++                err == null ? PackageInstaller.STATUS_SUCCESS : PackageInstaller.STATUS_FAILURE);
++        if (pkg != null) fill.putExtra(PackageInstaller.EXTRA_PACKAGE_NAME, pkg);
++        if (err != null) fill.putExtra(PackageInstaller.EXTRA_STATUS_MESSAGE, err);
++        try {
++            receiver.sendIntent(HostBootstrap.sAppContext, 0, fill, null, null);
++        } catch (Throwable t) {
++            android.util.Log.w("acl.install", "the status did not go out: " + t);
++        }
++    }
++
++    // An IPackageInstallerCallback method, (sessionId) or (sessionId, flag), on each callback
++    // registered. The method is the interface's: the object behind it is the framework's
++    // SessionCallbackDelegate, a class that is not public, whose own methods reflection may not
++    // call. Its SessionCallback then runs on the Handler or Executor the app registered it with.
++    private static void callback(String name, int id, Boolean flag) {
++        final Object[] cbs;
++        synchronized (sCallbacks) { cbs = sCallbacks.toArray(); }
++        if (cbs.length == 0) return;
++        final java.lang.reflect.Method m;
++        try {
++            final Class<?> iface = Class.forName("android.content.pm.IPackageInstallerCallback");
++            m = flag == null ? iface.getMethod(name, int.class)
++                    : iface.getMethod(name, int.class, boolean.class);
++        } catch (Throwable t) {
++            android.util.Log.w("acl.install", "no callback " + name + ": " + t);
++            return;
++        }
++        for (Object cb : cbs) {
++            try {
++                if (flag == null) m.invoke(cb, id);
++                else m.invoke(cb, id, flag);
++            } catch (Throwable t) {
++                android.util.Log.w("acl.install", name + "(" + id + ") failed: " + t);
++            }
++        }
++    }
++
++    // ── PackageManager ──────────────────────────────────────────────────────────────────────
++
++    /** An installed app's PackageInfo, or null for a package that is not installed. */
++    static PackageInfo packageInfo(String pkg) {
++        if (!installed(pkg)) return null;
++        final File base = base(pkg);
++        final Manifest m;
++        try {
++            m = manifest(base);
++        } catch (Throwable t) {
++            return null;
++        }
++        final PackageInfo pi = new PackageInfo();
++        pi.packageName = pkg;
++        pi.versionName = m.versionName;
++        pi.setLongVersionCode(m.versionCode);
++        pi.firstInstallTime = pi.lastUpdateTime = base.lastModified();
++        pi.applicationInfo = applicationInfo(pkg);
++        return pi;
++    }
++
++    static ApplicationInfo applicationInfo(String pkg) {
++        if (!installed(pkg)) return null;
++        final ApplicationInfo ai = new ApplicationInfo();
++        ai.packageName = ai.processName = pkg;
++        ai.sourceDir = ai.publicSourceDir = base(pkg).getPath();
++        final List<String> sp = splits(pkg);
++        if (!sp.isEmpty()) ai.splitSourceDirs = ai.splitPublicSourceDirs = sp.toArray(new String[0]);
++        ai.enabled = true;
++        ai.flags = ApplicationInfo.FLAG_INSTALLED | ApplicationInfo.FLAG_HAS_CODE;
++        return ai;
++    }
++
++    static List<PackageInfo> installedPackages() {
++        final List<PackageInfo> out = new ArrayList<>();
++        final String[] names = appsDir().list();
++        if (names == null) return out;
++        for (String n : names) {
++            final PackageInfo pi = packageInfo(n);
++            if (pi != null) out.add(pi);
++        }
++        return out;
++    }
++
++    static Intent launchIntent(String pkg) {
++        if (!installed(pkg)) return null;
++        return new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
++                .setPackage(pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++    }
++
++    // ── Starting an installed app ───────────────────────────────────────────────────────────
++
++    // The environment an installed app starts in: the session's, without what a4l set for
++    // this app (ACL_*, the library path).
++    private static final Map<String, Process> sStarted = new HashMap<>();  // package → process
++
++    private static final String[] SESSION_ENV = {
++        "HOME", "USER", "LOGNAME", "PATH", "LANG", "LANGUAGE", "LC_ALL", "SHELL",
++        "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_DATA_DIRS", "XDG_CONFIG_HOME", "XDG_CACHE_HOME",
++        "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "WAYLAND_DISPLAY", "DBUS_SESSION_BUS_ADDRESS",
++        "ACL_APPS_DIR",
++    };
++
++    /**
++     * An Intent for an app a4l installed starts it in its own a4l-run, and one that uninstalls
++     * an installed app (ACTION_DELETE, ACTION_UNINSTALL_PACKAGE) uninstalls it. False for any
++     * other Intent, which goes where it went before.
++     */
++    static boolean launch(Intent intent, String own) {
++        if (intent == null) return false;
++        final String action = intent.getAction();
++        if ((Intent.ACTION_DELETE.equals(action) || Intent.ACTION_UNINSTALL_PACKAGE.equals(action))
++                && intent.getData() != null && "package".equals(intent.getData().getScheme())) {
++            final String pkg = intent.getData().getSchemeSpecificPart();
++            if (!installed(pkg)) return false;
++            uninstall(pkg, null);
++            return true;
++        }
++        final String pkg = intent.getComponent() != null
++                ? intent.getComponent().getPackageName() : intent.getPackage();
++        if (pkg == null || pkg.equals(own) || !installed(pkg)) return false;
++        // One process per app, as on Android: an app that this one started and that still
++        // runs is not started again (a second tap on an installer's Open button).
++        synchronized (sStarted) {
++            final Process running = sStarted.get(pkg);
++            if (running != null && running.isAlive()) {
++                android.util.Log.i("acl.install", pkg + " runs already");
++                return true;
++            }
++        }
++        final ProcessBuilder pb = new ProcessBuilder("a4l-run", base(pkg).getPath(), "--present");
++        final Map<String, String> env = pb.environment();
++        final Map<String, String> keep = new HashMap<>();
++        for (String k : SESSION_ENV) if (System.getenv(k) != null) keep.put(k, System.getenv(k));
++        env.clear();
++        env.putAll(keep);
++        final List<String> sp = splits(pkg);
++        if (!sp.isEmpty()) env.put("ACL_SPLIT_APKS", String.join(":", sp));
++        pb.redirectInput(ProcessBuilder.Redirect.from(new File("/dev/null")));
++        pb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
++        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
++        try {
++            final Process started = pb.start();
++            synchronized (sStarted) { sStarted.put(pkg, started); }
++            android.util.Log.i("acl.install", "started " + pkg);
++        } catch (IOException e) {
++            android.util.Log.w("acl.install", "could not start " + pkg + ": " + e);
++        }
++        return true;
++    }
++
++    private static void deleteTree(File f) {
++        final File[] children = f.isDirectory() && !Files.isSymbolicLink(f.toPath())
++                ? f.listFiles() : null;
++        if (children != null) for (File c : children) deleteTree(c);
++        f.delete();
++    }
++}
+diff --git a/framework/acl_host/org/acl/internal/DesktopInstall.java b/framework/acl_host/org/acl/internal/DesktopInstall.java
+index 8b07aa9..fa8cb35 100644
+--- a/framework/acl_host/org/acl/internal/DesktopInstall.java
++++ b/framework/acl_host/org/acl/internal/DesktopInstall.java
+@@ -54,8 +54,16 @@ public final class DesktopInstall {
+     }
+ 
+     private static int run() throws Exception {
+-        final String action = System.getenv("ACL_DESKTOP_ACTION");
+-        final String apk = System.getenv("ACL_DESKTOP_APK");
++        return write(System.getenv("ACL_DESKTOP_ACTION"), System.getenv("ACL_DESKTOP_APK"),
++                System.getenv("ACL_DESKTOP_EXEC"));
++    }
++
++    /**
++     * Installs or removes the entry of an APK, as main does from the environment: action is
++     * install or remove, exec the launch command with one argument per line. AppInstaller
++     * calls it in the installer app's process.
++     */
++    static int write(String action, String apk, String execArgs) throws Exception {
+         if (apk == null || !new File(apk).isFile()) return fail("ACL_DESKTOP_APK names no file");
+ 
+         final AssetManager am = AssetManager.class.getDeclaredConstructor().newInstance();
+@@ -92,7 +100,7 @@ public final class DesktopInstall {
+         }
+         if (!"install".equals(action)) return fail("ACL_DESKTOP_ACTION is not install or remove");
+ 
+-        final String exec = execLine(System.getenv("ACL_DESKTOP_EXEC"));
++        final String exec = execLine(execArgs);
+         if (exec == null) return fail("ACL_DESKTOP_EXEC is empty or has a control character");
+ 
+         boolean haveIcon = false;
+@@ -121,6 +129,21 @@ public final class DesktopInstall {
+         return 0;
+     }
+ 
++    /** Removes the entry and icon of a package, where they are ones a4l wrote. */
++    static void removePackage(String pkg) {
++        try {
++            final File data = dataHome();
++            if (data == null || !validPackage(pkg)) return;
++            final File entry = new File(data, "applications/" + pkg + ".desktop");
++            if (!entry.exists() || !ours(entry, pkg)) return;
++            Files.deleteIfExists(new File(data, "icons/hicolor/" + ICON_EDGE + "x" + ICON_EDGE
++                    + "/apps/" + pkg + ".png").toPath());
++            Files.delete(entry.toPath());
++        } catch (IOException e) {
++            System.out.println("DESKTOP: FAIL " + e);
++        }
++    }
++
+     private static int fail(String why) {
+         System.out.println("DESKTOP: FAIL " + why);
+         return 1;
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index c087692..73afd74 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -1276,6 +1276,7 @@ public final class HostBootstrap {
+         @Override public void startActivity(android.content.Intent intent) { startActivity(intent, null); }
+         @Override public void startActivity(android.content.Intent intent, android.os.Bundle options) {
+             if (intent == null) return;
++            if (AppInstaller.launch(intent, getPackageName())) return;  // an app a4l installed
+             final android.content.ComponentName own = intent.getComponent();
+             if (own != null && getPackageName() != null
+                     && getPackageName().equals(own.getPackageName())) {
+@@ -1631,6 +1632,22 @@ public final class HostBootstrap {
+                     return null;
+                 }
+             }
++            if ("domain_verification".equals(name)) {
++                // a4l verifies no domains: the manager answers that no link is the app's
++                // (getDomainVerificationUserState gives null).
++                try {
++                    final Class<?> iface = Class.forName(
++                            "android.content.pm.verify.domain.IDomainVerificationManager");
++                    final Object none = java.lang.reflect.Proxy.newProxyInstance(
++                            iface.getClassLoader(), new Class<?>[]{iface},
++                            (p, m, a) -> defaultValue(m.getReturnType()));
++                    return android.content.pm.verify.domain.DomainVerificationManager.class
++                            .getConstructor(android.content.Context.class, iface)
++                            .newInstance(this, none);
++                } catch (Throwable t) {
++                    return null;
++                }
++            }
+             if ("download".equals(name)) {
+                 // android.app.DownloadManager. a4l has no download service/provider, but apps do
+                 // getSystemService(DOWNLOAD_SERVICE) then a Kotlin/DownloadManager cast — a null NPEs and
+@@ -2113,6 +2130,11 @@ public final class HostBootstrap {
+             // (half-built engine -> the raster thread then crashes). a4l backs "window" (a real
+             // WindowManagerImpl, line ~735), so map the class too.
+             if (serviceClass == android.view.WindowManager.class) return "window";
++            // An app store asks it whether it opens its own links (Aurora, on its install
++            // screen), with a Kotlin non-null assertion on the manager.
++            if (serviceClass == android.content.pm.verify.domain.DomainVerificationManager.class) {
++                return "domain_verification";
++            }
+             return null;
+         }
+ 
+@@ -2143,7 +2165,28 @@ public final class HostBootstrap {
+         // Fan `intent` out to every registered receiver whose filter carries its action. Callers
+         // deliver on the main thread (HostBootstrap.deliverBroadcast).
+         void deliverBroadcast(android.content.Intent intent) {
+-            if (intent == null || intent.getAction() == null) return;
++            if (intent == null) return;
++            // One addressed to a receiver of the app's manifest, as a PendingIntent.getBroadcast
++            // of the app's own is (an installer's status receiver): that receiver gets it.
++            final android.content.ComponentName cn = intent.getComponent();
++            if (cn != null && cn.getPackageName().equals(getPackageName())) {
++                try {
++                    final android.content.BroadcastReceiver r = (android.content.BroadcastReceiver)
++                            getClassLoader().loadClass(cn.getClassName())
++                                    .getDeclaredConstructor().newInstance();
++                    r.setPendingResult(new android.content.BroadcastReceiver.PendingResult(0, null,
++                            null, android.content.BroadcastReceiver.PendingResult.TYPE_COMPONENT,
++                            false, false, null, 0, intent.getFlags()));
++                    android.util.Log.i("acl.broadcast", "deliver " + intent.getAction() + " -> "
++                            + cn.getClassName());
++                    r.onReceive(this, intent);
++                } catch (Throwable t) {
++                    android.util.Log.w("acl.broadcast", "receiver " + cn.getClassName()
++                            + " failed: " + t);
++                }
++                return;
++            }
++            if (intent.getAction() == null) return;
+             final String action = intent.getAction();
+             final java.util.List<android.content.BroadcastReceiver> targets = receiversFor(action);
+             android.util.Log.i("acl.broadcast", "deliver " + action + " -> " + targets.size()
+@@ -3109,7 +3152,10 @@ public final class HostBootstrap {
+         // The app's own launch intent, as a launcher would start it. A media app builds its
+         // notification's content intent from this, and PendingIntent.getActivity throws on null.
+         @Override public android.content.Intent getLaunchIntentForPackage(String packageName) {
+-            if (packageName == null || !packageName.equals(pkg)) return null;
++            if (packageName != null && !packageName.equals(pkg)) {
++                return AppInstaller.launchIntent(packageName);  // an app a4l installed
++            }
++            if (packageName == null) return null;
+             final String cls = launcherActivityName();
+             if (cls == null) return null;
+             return new android.content.Intent(android.content.Intent.ACTION_MAIN)
+@@ -3250,6 +3296,8 @@ public final class HostBootstrap {
+             if (p != null && p.equals(pkg)) return signed(ownPackageInfo(), flags);
+             // The vendored WebView package (chromium queries it during provider init).
+             if (sWebViewPackageInfo != null && "com.android.webview".equals(p)) return sWebViewPackageInfo;
++            final android.content.pm.PackageInfo installed = AppInstaller.packageInfo(p);
++            if (installed != null) return installed;
+             throw new android.content.pm.PackageManager.NameNotFoundException(p);
+         }
+         // StubPackageManager returns null, and callers do getApplicationLabel(...).toString(): Urban
+@@ -3405,14 +3453,8 @@ public final class HostBootstrap {
+                 Class<?> ipiCls = Class.forName("android.content.pm.IPackageInstaller");
+                 final Object emptySlice = Class.forName("android.content.pm.ParceledListSlice")
+                         .getMethod("emptyList").invoke(null);
+-                Object ipi = java.lang.reflect.Proxy.newProxyInstance(
+-                        ipiCls.getClassLoader(), new Class<?>[]{ipiCls},
+-                        (p, method, a) -> {
+-                            String n = method.getName();
+-                            if ("getMySessions".equals(n) || "getAllSessions".equals(n)) return emptySlice;
+-                            if ("asBinder".equals(n)) return null;
+-                            return defaultValue(method.getReturnType());
+-                        });
++                // Sessions install for a4l (AppInstaller): an app store installs apps.
++                Object ipi = AppInstaller.packageInstaller(ipiCls, emptySlice);
+                 pkgInstaller = android.content.pm.PackageInstaller.class
+                         .getConstructor(ipiCls, String.class, String.class, int.class)
+                         .newInstance(ipi, pkg, null, 0);
+@@ -3421,6 +3463,26 @@ public final class HostBootstrap {
+             }
+             return pkgInstaller;
+         }
++        // An app store installs through getPackageInstaller (AppInstaller), without asking.
++        @Override public boolean canRequestPackageInstalls() { return true; }
++        // The apps AppInstaller installed are installed packages too.
++        @Override public java.util.List<android.content.pm.PackageInfo> getInstalledPackages(
++                int flags) {
++            return AppInstaller.installedPackages();
++        }
++        @Override public java.util.List<android.content.pm.PackageInfo> getInstalledPackages(
++                android.content.pm.PackageManager.PackageInfoFlags flags) {
++            return AppInstaller.installedPackages();
++        }
++        @Override public java.util.List<android.content.pm.ApplicationInfo>
++                getInstalledApplications(int flags) {
++            final java.util.List<android.content.pm.ApplicationInfo> out =
++                    new java.util.ArrayList<>();
++            for (android.content.pm.PackageInfo pi : AppInstaller.installedPackages()) {
++                out.add(pi.applicationInfo);
++            }
++            return out;
++        }
+         // Kotlin callers dereference this with a non-null assertion, so a null (the stub default)
+         // crashes them. a4l advertises no optional hardware features; return an empty array rather
+         // than null (hasSystemFeature() answers individual queries).
+@@ -3673,6 +3735,8 @@ public final class HostBootstrap {
+                 } catch (Throwable ignored) {
+                 }
+             }
++            final android.content.pm.ApplicationInfo installed = AppInstaller.applicationInfo(p);
++            if (installed != null) return installed;
+             android.content.pm.ApplicationInfo ai = new android.content.pm.ApplicationInfo();
+             ai.packageName = p;
+             ai.processName = p;
+@@ -5672,6 +5736,10 @@ public final class HostBootstrap {
+             }
+             sPendingCallerToken = callerToken;
+             sPendingRequestCode = requestCode;
++            // An app a4l installed (AppInstaller) starts in its own a4l-run.
++            if (sAppContext != null && AppInstaller.launch(intent, sAppContext.getPackageName())) {
++                return null;
++            }
+             if (routeInternal(intent)) return null;  // internal transition handled
+             // The Files app, asked to open a documents provider of the app's own: a4l's. Made
+             // whether or not it can be shown yet (before the app's first frame it cannot);
+@@ -8002,7 +8070,7 @@ public final class HostBootstrap {
+         catch (Throwable t) { return null; }
+     }
+ 
+-    private static Object defaultValue(Class<?> rt) {
++    static Object defaultValue(Class<?> rt) {
+         if (rt == boolean.class) return false;
+         if (rt == int.class || rt == long.class || rt == short.class || rt == byte.class
+                 || rt == char.class) return 0;

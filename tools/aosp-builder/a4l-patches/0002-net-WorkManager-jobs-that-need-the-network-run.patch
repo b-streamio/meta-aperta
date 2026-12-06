@@ -1,0 +1,52 @@
+net: WorkManager jobs that need the network run
+
+androidx WorkManager (2.10) decides a job's network constraint with
+NetworkRequest.canBeSatisfiedBy, from the default network's callback, and waits for
+onBlockedStatusChanged, which Android sends after the capabilities when a callback
+registers. Without either, an app store's downloads never started.
+
+Upstream-Status: Pending
+
+diff --git a/framework/acl_host/android/net/ConnectivityManager.java b/framework/acl_host/android/net/ConnectivityManager.java
+index 4ef6db1..55b4443 100644
+--- a/framework/acl_host/android/net/ConnectivityManager.java
++++ b/framework/acl_host/android/net/ConnectivityManager.java
+@@ -123,6 +123,10 @@ public class ConnectivityManager {
+             // The link's properties follow the capabilities, as on Android. An app takes its
+             // interface and its address on the network from here.
+             cb.onLinkPropertiesChanged(Network.DEFAULT, new LinkProperties());
++            // Then whether the app may use it, as on Android: nothing blocks it here.
++            // androidx WorkManager (2.10) waits for this before it tells a job of the network,
++            // and a job that needs one never ran (an app store's downloads).
++            cb.onBlockedStatusChanged(Network.DEFAULT, false);
+         } else {
+             cb.onLost(Network.DEFAULT);
+         }
+diff --git a/framework/acl_host/android/net/NetworkRequest.java b/framework/acl_host/android/net/NetworkRequest.java
+index f973245..ec255df 100644
+--- a/framework/acl_host/android/net/NetworkRequest.java
++++ b/framework/acl_host/android/net/NetworkRequest.java
+@@ -23,6 +23,23 @@ public class NetworkRequest {
+     public boolean hasCapability(int capability) { return has(capabilities, capability); }
+     public NetworkSpecifier getNetworkSpecifier() { return specifier; }
+ 
++    // Whether a network with these capabilities meets the request: every capability asked
++    // for, and one of the transports asked for where it names any. androidx WorkManager
++    // (2.10) decides a job's network constraint with it, from the default network's
++    // callback; without it the constraint was never met and the job never ran (an app
++    // store's downloads).
++    public boolean canBeSatisfiedBy(NetworkCapabilities nc) {
++        if (nc == null) return false;
++        for (int c = 0; c < 64; c++) {
++            if (has(capabilities, c) && !nc.hasCapability(c)) return false;
++        }
++        if (transports == 0) return true;
++        for (int t = 0; t < 64; t++) {
++            if (has(transports, t) && nc.hasTransport(t)) return true;
++        }
++        return false;
++    }
++
+     private static boolean has(long mask, int bit) {
+         return bit >= 0 && bit < 64 && (mask & (1L << bit)) != 0;
+     }

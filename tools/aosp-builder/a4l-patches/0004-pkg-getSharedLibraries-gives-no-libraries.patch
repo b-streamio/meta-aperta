@@ -1,0 +1,29 @@
+pkg: getSharedLibraries gives no libraries
+
+a4l has no shared library packages. Aurora's install status receiver asks whether an app
+it installed is one, and the PackageManager default threw, so the install never showed as
+done.
+
+Upstream-Status: Pending
+
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index 35ac756..8b44900 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -3465,6 +3465,16 @@ public final class HostBootstrap {
+         }
+         // An app store installs through getPackageInstaller (AppInstaller), without asking.
+         @Override public boolean canRequestPackageInstalls() { return true; }
++        // a4l has no shared library packages. An app store asks whether an app it installed is
++        // one (Aurora, in its install status receiver), and the PackageManager default throws.
++        @Override public java.util.List<android.content.pm.SharedLibraryInfo> getSharedLibraries(
++                int flags) {
++            return java.util.Collections.emptyList();
++        }
++        @Override public java.util.List<android.content.pm.SharedLibraryInfo> getSharedLibraries(
++                android.content.pm.PackageManager.PackageInfoFlags flags) {
++            return java.util.Collections.emptyList();
++        }
+         // The apps AppInstaller installed are installed packages too.
+         @Override public java.util.List<android.content.pm.PackageInfo> getInstalledPackages(
+                 int flags) {

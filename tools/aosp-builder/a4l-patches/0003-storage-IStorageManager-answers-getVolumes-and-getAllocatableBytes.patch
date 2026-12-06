@@ -1,0 +1,34 @@
+storage: IStorageManager answers getVolumes and getAllocatableBytes
+
+The host file system is the one private internal volume, with the space free where the
+app keeps its data. Aurora asks both before it downloads, and the null volume list failed
+every download ("Attempt to get length of null array").
+
+Upstream-Status: Pending
+
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index 73afd74..35ac756 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -7774,6 +7774,21 @@ public final class HostBootstrap {
+                                 : java.lang.reflect.Array.newInstance(
+                                         Class.forName("android.os.storage.StorageVolume"), 0);
+                     }
++                    // The host's file system is the one private internal volume (no UUID, so
++                    // StorageManager.getUuidForPath gives UUID_DEFAULT for any path), with the
++                    // space free where the app keeps its data. An app store asks both before it
++                    // downloads (Aurora), and a null volume list failed every download.
++                    if ("getVolumes".equals(mn)) {
++                        final android.os.storage.VolumeInfo vol = new android.os.storage.VolumeInfo(
++                                "private", android.os.storage.VolumeInfo.TYPE_PRIVATE, null, null);
++                        vol.path = "/";
++                        vol.state = android.os.storage.VolumeInfo.STATE_MOUNTED;
++                        return new android.os.storage.VolumeInfo[] { vol };
++                    }
++                    if ("getAllocatableBytes".equals(mn)) {
++                        final android.content.Context ctx = sAppContext;
++                        return ctx != null ? ctx.getFilesDir().getUsableSpace() : 0L;
++                    }
+                     return defaultValue(method.getReturnType());
+                 });
+     }
