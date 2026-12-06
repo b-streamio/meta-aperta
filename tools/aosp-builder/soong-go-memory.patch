@@ -1,0 +1,18 @@
+diff --git a/ui/build/soong.go b/ui/build/soong.go
+index a0ab1cc..cf42e0b 100644
+--- a/ui/build/soong.go
++++ b/ui/build/soong.go
+@@ -167,6 +167,13 @@ func primaryBuilderInvocation(
+ 
+ 	commonArgs = append(commonArgs, "-l", filepath.Join(config.FileListDir(), "Android.bp.list"))
+ 	invocationEnv := make(map[string]string)
++	// Go garbage collector settings for soong_build, run with env -i: lower
++	// its peak memory on hosts with less RAM than the analysis wants
++	for _, v := range []string{"GOGC", "GOMEMLIMIT"} {
++		if val := os.Getenv(v); val != "" {
++			invocationEnv[v] = val
++		}
++	}
+ 	debugMode := os.Getenv("SOONG_DELVE") != ""
+ 
+ 	if debugMode {

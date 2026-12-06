@@ -28,6 +28,11 @@ if [ ! -d .repo ]; then
 fi
 repo sync -c -j"$JOBS" --no-tags --optimized-fetch
 
+# soong_build runs with env -i: let GOGC/GOMEMLIMIT reach it, to lower the
+# peak memory of the analysis (about 21 GB) on smaller hosts
+git -C build/soong apply --reverse --check /tools-aosp/soong-go-memory.patch 2>/dev/null ||
+    git -C build/soong apply /tools-aosp/soong-go-memory.patch
+
 # a4l's JNI libraries are built in the tree, from the checkout's sources.
 ACL_AOSP_ROOT=$AOSP $W/a4l/tools/sync-aosp-jni.sh
 

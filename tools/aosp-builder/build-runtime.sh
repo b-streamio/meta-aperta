@@ -10,7 +10,9 @@
 # Then, in conf/local.conf:  A4L_AOSP_RUNTIME_DIR = "${TOPDIR}/a4l-runtime/out"
 #
 # Needs ~250 GB free and 32 GB RAM (16 GB + swap at least); it takes hours and
-# resumes where it stopped.
+# resumes where it stopped. With less RAM, cap the soong analysis (about 21 GB
+# by default) through the Go garbage collector, e.g.:
+#   GOGC=50 GOMEMLIMIT=14GiB build-runtime.sh aarch64
 set -eu
 
 ARCH=${1:-aarch64}
@@ -40,6 +42,7 @@ fi
 # inside.sh writes git config --global: a home in the work directory
 mkdir -p "$WORK/home"
 exec "$UDOCKER" run --user="$(id -u)" -v "$WORK:/work" --workdir=/work -e HOME=/work/home \
+    -v "$HERE:/tools-aosp" -e GOGC="${GOGC:-}" -e GOMEMLIMIT="${GOMEMLIMIT:-}" \
     -e ARCH="$ARCH" -e A4L_SRCREV="$A4L_SRCREV" -e JOBS="$JOBS" \
     -e AOSP_EXTRA_MODULES="${AOSP_EXTRA_MODULES:-}" \
     $CONTAINER /bin/bash /work/inside.sh
