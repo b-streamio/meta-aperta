@@ -18,7 +18,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 BUILDDIR=${BUILDDIR:?run after oe-init-build-env}
 WORK=$BUILDDIR/a4l-runtime
 CONTAINER=aperta-aosp13
-A4L_SRCREV=${A4L_SRCREV:-54fc4acc77b6e898c87a8c25f91f6a45ef702768}  # = meta-android-4-linux A4L_SRCREV
+A4L_SRCREV=${A4L_SRCREV:-a8c1230a83a8d3e0ca2746a789b7d7bb9e05bd3d}  # = meta-android-4-linux A4L_SRCREV
 JOBS=${JOBS:-4}
 
 export UDOCKER_DIR=$BUILDDIR/udocker
