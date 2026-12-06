@@ -11,7 +11,9 @@ StandardInput=tty-fail
 StandardOutput=journal
 StandardError=journal
 PAMName=login
-ExecStart=/usr/bin/cage -- ${KIOSK_APP}
+# $KIOSK_APP, not ${KIOSK_APP}: systemd splits only the unbraced form into
+# arguments, and an app with arguments (a4l-run app.apk --present) needs that
+ExecStart=/usr/bin/cage -- $KIOSK_APP
 Restart=always
 RestartSec=2
 
