@@ -1,0 +1,20 @@
+a4l-run: each installed app in a sandbox of its own
+
+a4l-sandbox runs the app with the system read-only and only its own data,
+cache and APK from the user's home, so one app no longer reads another's
+data.
+
+Upstream-Status: Pending
+
+--- a/a4l-run
++++ b/a4l-run
+@@ -66,7 +66,8 @@
+ 
+ # a4l makes /system itself (a root of its own, as bubblewrap does) when the
+ # machine has none. Only an app uid other than the user's needs bubblewrap.
+-[ -z "${ACL_SANDBOX_UID:-}" ] && run "$@"
++# Each installed app runs in a sandbox of its own (a4l-sandbox).
++[ -z "${ACL_SANDBOX_UID:-}" ] && run @bindir@/a4l-sandbox "$APK" "$@"
+ 
+ case "$ACL_SANDBOX_UID" in
+     *[!0-9]*)

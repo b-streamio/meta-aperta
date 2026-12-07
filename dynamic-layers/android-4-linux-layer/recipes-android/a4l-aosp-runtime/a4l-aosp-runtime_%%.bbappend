@@ -1,10 +1,24 @@
 require ../a4l-compat.inc
 
-# a4l-run starts one instance of an app: the shell starts it again at each
-# tap. a4l-run is beside the runtime (S), in UNPACKDIR.
+# a4l-run starts one instance of an app (the shell starts it again at each
+# tap), each in a sandbox of its own. a4l-run is beside the runtime (S), in
+# UNPACKDIR.
 FILESEXTRAPATHS:prepend := "${THISDIR}/a4l-aosp-runtime:"
-SRC_URI += "file://0001-a4l-run-one-instance-of-an-app.patch;patchdir=.."
-RDEPENDS:${PN} += "util-linux-flock"
+SRC_URI += " \
+    file://0001-a4l-run-one-instance-of-an-app.patch;patchdir=.. \
+    file://0002-a4l-run-each-installed-app-in-a-sandbox-of-its-own.patch;patchdir=.. \
+    file://a4l-sandbox \
+"
+RDEPENDS:${PN} += "util-linux-flock bubblewrap"
+
+# The app stores, which write the apps (Aurora), by package name: each app
+# runs in a sandbox of its own (a4l-sandbox), and only these write the others
+APERTA_A4L_INSTALLERS ?= "com.aurora.store"
+
+do_install:append() {
+    install -D -m 0755 ${UNPACKDIR}/a4l-sandbox ${D}${bindir}/a4l-sandbox
+    sed -i 's|@INSTALLERS@|${APERTA_A4L_INSTALLERS}|' ${D}${bindir}/a4l-sandbox
+}
 
 # The symbol fonts a4l's fonts.xml falls back to (a4l patch 0014): core, as
 # the faces it names are

@@ -1,0 +1,66 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+#
+# Run an Android app's a4l command in a sandbox of its own (bubblewrap): the
+# system read-only and, of the user's home, only what is the app's: its data
+# and cache, and its APK read-only. Shared by all apps: the dex2oat cache
+# (android-data), the GPU shader cache, the session's runtime directory
+# (Wayland, audio, D-Bus) and the audio cookie. An app store (A4L_INSTALLERS)
+# also writes the apps, their desktop entries and their icons.
+#
+# Usage: a4l-sandbox <installed app.apk> <command...>
+#
+# The command runs as it is, without a sandbox, when ACL_NO_ISOLATION is set,
+# when bwrap is missing, or when the APK is not an installed app (in an
+# apps/<package>/ directory).
+set -eu
+
+[ $# -ge 2 ] || {
+    echo "usage: a4l-sandbox <app.apk> <command...>" >&2
+    exit 2
+}
+apk=$1
+shift
+appdir=${apk%/*}
+pkg=${appdir##*/}
+
+if [ -n "${ACL_NO_ISOLATION:-}" ] || ! command -v bwrap >/dev/null 2>&1 ||
+    [ "$(basename "${appdir%/*}")" != apps ]; then
+    exec "$@"
+fi
+
+A4L_INSTALLERS=${A4L_INSTALLERS:-@INSTALLERS@}
+home=$(realpath -m "$HOME")
+data=$(realpath -m "${XDG_DATA_HOME:-$HOME/.local/share}")
+cache=$(realpath -m "${XDG_CACHE_HOME:-$HOME/.cache}")
+mkdir -p "$data/a4l/$pkg" "$cache/a4l/$pkg" "$cache/a4l/gpu" "$data/a4l/android-data"
+
+# The sandbox words go after the command, which is then moved behind them
+n=$#
+set -- "$@" bwrap --die-with-parent --unshare-pid --unshare-ipc \
+    --ro-bind / / --dev-bind /dev /dev --proc /proc --tmpfs /tmp --tmpfs "$home" \
+    --bind "$data/a4l/$pkg" "$data/a4l/$pkg" \
+    --bind "$cache/a4l/$pkg" "$cache/a4l/$pkg" \
+    --bind "$cache/a4l/gpu" "$cache/a4l/gpu" \
+    --bind "$data/a4l/android-data" "$data/a4l/android-data"
+case "$appdir" in
+    "$home"/*) set -- "$@" --ro-bind "$appdir" "$appdir" ;;
+esac
+cookie=$home/.config/pulse/cookie
+[ ! -f "$cookie" ] || set -- "$@" --ro-bind "$cookie" "$cookie"
+[ -z "${XDG_RUNTIME_DIR:-}" ] || set -- "$@" --bind "$XDG_RUNTIME_DIR" "$XDG_RUNTIME_DIR"
+case " $A4L_INSTALLERS " in
+    *" $pkg "*)
+        mkdir -p "$data/a4l/apps" "$data/applications" "$data/icons"
+        set -- "$@" --bind "$data/a4l/apps" "$data/a4l/apps" \
+            --bind "$data/applications" "$data/applications" \
+            --bind "$data/icons" "$data/icons"
+        ;;
+esac
+while [ "$n" -gt 0 ]; do
+    w=$1
+    shift
+    set -- "$@" "$w"
+    n=$((n - 1))
+done
+exec "$@"
