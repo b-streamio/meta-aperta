@@ -1,0 +1,267 @@
+wm: a window is raised when its app is launched again
+
+An app runs once, and launched again it is the running one's window that
+should come up, as Android brings an app's task to the front. With
+ACL_RAISE_FIFO set, the presenter reads that FIFO on a thread of its own:
+each line is an xdg-activation token for the new launch, or empty for one
+the thread asks for itself, and the window is activated with it on a
+Wayland queue of the thread's own.
+
+Upstream-Status: Pending
+
+diff --git a/src/wm/dmabuf_presenter.cpp b/src/wm/dmabuf_presenter.cpp
+index aeae743..e295695 100644
+--- a/src/wm/dmabuf_presenter.cpp
++++ b/src/wm/dmabuf_presenter.cpp
+@@ -44,6 +44,8 @@
+ 
+ #include <wayland-client.h>
+ 
++#include "wm/raise.h"
++
+ // Generated CRTP client headers (scanner output) — MUST precede the wl/
+ // framework.
+ #include "agl_shell_client.hpp"  // ACL_WL_SHELL=agl (AGL agl_shell)
+@@ -1952,6 +1954,7 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
+     taken_h_ = h_;
+     xdg_toplevel_.Get()->SetTitle(title_.c_str());
+     xdg_toplevel_.Get()->SetAppId(app_id_.c_str());
++    raiser_.Start(display_.Get(), surface_.Get()->GetProxy());
+     return true;
+   }
+ 
+@@ -2647,6 +2650,8 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
+   // toplevel occluded, so a frame can be dumped (ACL_GPU_DUMP) for headless
+   // validation when no display is actively viewing.
+   const bool ignore_suspend_ = std::getenv("ACL_IGNORE_SUSPEND") != nullptr;
++  // Last: stopped before the display and the surface it uses go.
++  Raiser raiser_;
+ };
+ 
+ }  // namespace
+diff --git a/src/wm/meson.build b/src/wm/meson.build
+index 84af60b..c555206 100644
+--- a/src/wm/meson.build
++++ b/src/wm/meson.build
+@@ -138,7 +138,7 @@ if have_wcs
+       command : [wcs_scanner, '--mode=client-header', '--std=c++23',
+                  '--emit-interface-tables', '@INPUT@', '@OUTPUT@'],
+     )
+-    wm_sources += [files('dmabuf_presenter.cpp'), linux_dmabuf_client_hpp,
++    wm_sources += [files('dmabuf_presenter.cpp', 'raise.cpp'), linux_dmabuf_client_hpp,
+                    agl_shell_client_hpp,
+                    fullscreen_shell_client_hpp]
+   endif
+diff --git a/src/wm/raise.cpp b/src/wm/raise.cpp
+new file mode 100644
+index 0000000..13a50c0
+--- /dev/null
++++ b/src/wm/raise.cpp
+@@ -0,0 +1,160 @@
++// SPDX-License-Identifier: Apache-2.0
++// Provenance: original a4l. The xdg_activation_v1 messages are those of
++// wayland-protocols' staging/xdg-activation/xdg-activation-v1.xml (MIT).
++// No GPL-3.0 sources.
++//
++// An app runs once (a4l-run's lock): launched again, it is the running one's
++// window that should come up, as Android brings an app's task to the front.
++// a4l-run writes the new launch's activation token, or an empty line, into
++// the FIFO it named in ACL_RAISE_FIFO; this thread asks the compositor to
++// activate the window with it (xdg-activation), on a queue of its own.
++#include "wm/raise.h"
++
++#include <fcntl.h>
++#include <poll.h>
++#include <sys/stat.h>
++#include <unistd.h>
++
++#include <cerrno>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++
++#include "log/log.h"
++
++namespace acl::wm {
++namespace {
++
++constexpr const char* kRaiseTag = "acl.wm.raise";
++
++const wl_interface* const kNone[] = {nullptr, nullptr};
++extern const wl_interface kTokenIface;
++const wl_interface* const kNewToken[] = {&kTokenIface};
++const wl_interface* const kStrSurface[] = {nullptr, &wl_surface_interface};
++const wl_interface* const kUintSeat[] = {nullptr, &wl_seat_interface};
++const wl_interface* const kSurface[] = {&wl_surface_interface};
++
++const wl_message kActivationRequests[] = {
++    {"destroy", "", const_cast<const wl_interface**>(kNone)},
++    {"get_activation_token", "n", const_cast<const wl_interface**>(kNewToken)},
++    {"activate", "so", const_cast<const wl_interface**>(kStrSurface)},
++};
++const wl_interface kActivationIface = {"xdg_activation_v1", 1, 3,
++                                       kActivationRequests, 0, nullptr};
++const wl_message kTokenRequests[] = {
++    {"set_serial", "uo", const_cast<const wl_interface**>(kUintSeat)},
++    {"set_app_id", "s", const_cast<const wl_interface**>(kNone)},
++    {"set_surface", "o", const_cast<const wl_interface**>(kSurface)},
++    {"commit", "", const_cast<const wl_interface**>(kNone)},
++    {"destroy", "", const_cast<const wl_interface**>(kNone)},
++};
++const wl_message kTokenEvents[] = {
++    {"done", "s", const_cast<const wl_interface**>(kNone)}};
++const wl_interface kTokenIface = {"xdg_activation_token_v1", 1, 5,
++                                  kTokenRequests, 1, kTokenEvents};
++
++void on_global(void* data, wl_registry* reg, uint32_t name, const char* iface,
++               uint32_t) {
++  if (std::strcmp(iface, kActivationIface.name) == 0)
++    *static_cast<wl_proxy**>(data) = static_cast<wl_proxy*>(
++        wl_registry_bind(reg, name, &kActivationIface, 1));
++}
++void on_global_remove(void*, wl_registry*, uint32_t) {}
++const wl_registry_listener kRegistry = {on_global, on_global_remove};
++
++void on_done(void* data, wl_proxy*, const char* token) {
++  *static_cast<std::string*>(data) = token != nullptr ? token : "";
++}
++using DoneFn = void (*)(void*, wl_proxy*, const char*);
++const DoneFn kTokenListener[] = {on_done};
++
++}  // namespace
++
++void Raiser::Start(wl_display* display, wl_proxy* surface) noexcept {
++  const char* path = std::getenv("ACL_RAISE_FIFO");
++  if (path == nullptr || *path == '\0' || display == nullptr ||
++      surface == nullptr || thread_.joinable())
++    return;
++  display_ = display;
++  surface_ = surface;
++  queue_ = wl_display_create_queue(display);
++  auto* wrapper = static_cast<wl_display*>(wl_proxy_create_wrapper(display));
++  wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(wrapper), queue_);
++  wl_registry* reg = wl_display_get_registry(wrapper);
++  wl_registry_add_listener(reg, &kRegistry, &activation_);
++  wl_display_roundtrip_queue(display, queue_);
++  wl_registry_destroy(reg);
++  wl_proxy_wrapper_destroy(wrapper);
++  if (activation_ == nullptr) {
++    log::i(kRaiseTag, "no xdg_activation_v1: a launch does not raise");
++    return;
++  }
++  if (::mkfifo(path, 0600) != 0 && errno != EEXIST)
++    return;
++  // Read and write: the FIFO never reads as closed between launches.
++  fifo_ = ::open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
++  if (fifo_ < 0 || ::pipe2(stop_, O_CLOEXEC) != 0)
++    return;
++  thread_ = std::thread([this] { Run(); });
++}
++
++void Raiser::Run() noexcept {
++  std::string pending;
++  char buf[512];
++  for (;;) {
++    pollfd fds[2] = {{fifo_, POLLIN, 0}, {stop_[0], POLLIN, 0}};
++    if (::poll(fds, 2, -1) < 0 && errno != EINTR)
++      return;
++    if (fds[1].revents != 0)
++      return;
++    const ssize_t n = ::read(fifo_, buf, sizeof(buf));
++    if (n <= 0)
++      continue;
++    pending.append(buf, static_cast<std::size_t>(n));
++    for (std::size_t nl; (nl = pending.find('\n')) != std::string::npos;) {
++      Raise(pending.substr(0, nl).c_str());
++      pending.erase(0, nl + 1);
++    }
++  }
++}
++
++void Raiser::Raise(const char* token) noexcept {
++  std::string got = token;
++  if (got.empty()) {
++    // No token from the launcher: ask for one for this window.
++    wl_proxy* t = wl_proxy_marshal_flags(activation_, 1, &kTokenIface, 1, 0,
++                                         nullptr);
++    wl_proxy_add_listener(t, reinterpret_cast<void (**)(void)>(
++                                 const_cast<DoneFn*>(kTokenListener)),
++                          &got);
++    wl_proxy_marshal_flags(t, 2, nullptr, 1, 0, surface_);
++    wl_proxy_marshal_flags(t, 3, nullptr, 1, 0);
++    for (int i = 0; i < 4 && got.empty(); ++i)
++      if (wl_display_roundtrip_queue(display_, queue_) < 0)
++        break;
++    wl_proxy_marshal_flags(t, 4, nullptr, 1, WL_MARSHAL_FLAG_DESTROY);
++    if (got.empty()) {
++      log::w(kRaiseTag, "launched again: no activation token");
++      return;
++    }
++  }
++  wl_proxy_marshal_flags(activation_, 2, nullptr, 1, 0, got.c_str(), surface_);
++  wl_display_flush(display_);
++  log::i(kRaiseTag, "launched again: window raised");
++}
++
++Raiser::~Raiser() {
++  if (thread_.joinable()) {
++    (void)::write(stop_[1], "x", 1);
++    thread_.join();
++  }
++  for (int fd : {fifo_, stop_[0], stop_[1]})
++    if (fd >= 0)
++      ::close(fd);
++  if (activation_ != nullptr)
++    wl_proxy_marshal_flags(activation_, 0, nullptr, 1, WL_MARSHAL_FLAG_DESTROY);
++  if (queue_ != nullptr)
++    wl_event_queue_destroy(queue_);
++}
++
++}  // namespace acl::wm
+diff --git a/src/wm/raise.h b/src/wm/raise.h
+new file mode 100644
+index 0000000..43a426f
+--- /dev/null
++++ b/src/wm/raise.h
+@@ -0,0 +1,41 @@
++// SPDX-License-Identifier: Apache-2.0
++// Provenance: original a4l. No GPL-3.0 sources.
++//
++// Raising a running app's window when it is launched again: see raise.cpp.
++#ifndef ACL_WM_RAISE_H
++#define ACL_WM_RAISE_H
++
++#include <wayland-client.h>
++
++#include <thread>
++
++namespace acl::wm {
++
++class Raiser {
++ public:
++  Raiser() = default;
++  Raiser(const Raiser&) = delete;
++  Raiser& operator=(const Raiser&) = delete;
++  ~Raiser();
++
++  // Raise `surface` each time a line comes into the FIFO $ACL_RAISE_FIFO:
++  // an xdg-activation token, or an empty line for one asked here. Nothing
++  // without the variable or without xdg_activation_v1. Once per window.
++  void Start(wl_display* display, wl_proxy* surface) noexcept;
++
++ private:
++  void Run() noexcept;
++  void Raise(const char* token) noexcept;
++
++  wl_display* display_ = nullptr;
++  wl_proxy* surface_ = nullptr;
++  wl_event_queue* queue_ = nullptr;
++  wl_proxy* activation_ = nullptr;
++  int fifo_ = -1;
++  int stop_[2] = {-1, -1};
++  std::thread thread_;
++};
++
++}  // namespace acl::wm
++
++#endif  // ACL_WM_RAISE_H
