@@ -71,22 +71,32 @@ APERTA_A4L_LAYERDIR = "${@d.getVar('BBFILE_PATTERN_android-4-linux-layer').lstri
 APERTA_AOSP_IMAGE ?= "ubuntu:22.04"
 
 # Parallel jobs, and the Go garbage collector of the soong analysis, which
-# takes about 21 GB with Go's defaults: from the build host's memory, unless
-# set. About 4 GB a job; under 32 GB, GOGC=50 and a soft limit of half the
-# memory.
+# takes about 21 GB with Go's defaults: from the memory bitbake has, unless
+# set. That is the build host's, or less in a container with a memory limit
+# (cgroup memory.max), which /proc/meminfo does not show. About 4 GB a job;
+# under 32 GB, a soft limit of 40 % of it for soong, and a garbage
+# collection more often the less there is (GOGC 50, 25 under 24 GB).
 def aperta_aosp_mem_gib():
+    gib = 0
     try:
         with open('/proc/meminfo') as f:
             for line in f:
                 if line.startswith('MemTotal:'):
-                    return int(line.split()[1]) // (1024 * 1024)
+                    gib = int(line.split()[1]) // (1024 * 1024)
     except OSError:
         pass
-    return 0
+    try:
+        with open('/sys/fs/cgroup/memory.max') as f:
+            limit = f.read().strip()
+        if limit.isdigit():
+            gib = min(gib, int(limit) // (1024 ** 3)) if gib else int(limit) // (1024 ** 3)
+    except OSError:
+        pass
+    return gib
 
 APERTA_AOSP_JOBS ?= "${@max(1, min(oe.utils.cpu_count(), aperta_aosp_mem_gib() // 4))}"
-APERTA_AOSP_GOGC ?= "${@'50' if aperta_aosp_mem_gib() < 32 else ''}"
-APERTA_AOSP_GOMEMLIMIT ?= "${@'%dGiB' % max(8, aperta_aosp_mem_gib() // 2) if aperta_aosp_mem_gib() < 32 else ''}"
+APERTA_AOSP_GOGC ?= "${@'' if aperta_aosp_mem_gib() >= 32 else '50' if aperta_aosp_mem_gib() >= 24 else '25'}"
+APERTA_AOSP_GOMEMLIMIT ?= "${@'' if aperta_aosp_mem_gib() >= 32 else '%dGiB' % max(6, aperta_aosp_mem_gib() * 2 // 5)}"
 
 # The builder and the container set-up: the task runs again when they change.
 # The a4l source, its patches and the fetched files are in SRC_URI.
