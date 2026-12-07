@@ -41,6 +41,7 @@ SRC_URI = " \
     file://0014-fonts-Android-s-symbols-as-fallbacks.patch \
     file://0015-ndk-libstdc-.so-from-the-tree-s-bionic-when-there-is-no-NDK.patch \
     file://0016-ndk-an-app-thread-that-ends-attached-to-the-VM-is-detached.patch \
+    file://0017-framework-StatsEvent.Builder-has-the-array-writers-of-API-34.patch \
     file://soong-go-memory.patch;apply=no;subdir=aosp-patches/build/soong \
 "
 SRCREV_a4l = "${A4L_SRCREV}"

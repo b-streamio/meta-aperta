@@ -1,0 +1,25 @@
+framework: StatsEvent.Builder has the array writers of API 34
+
+YouTube's network setup (CronetInit) calls writeLongArray, which API 34
+added, and its thread died with NoSuchMethodError. The five array writers
+are there now, and write nothing, as the others.
+
+Upstream-Status: Pending
+
+diff --git a/framework/acl_host/android/util/StatsEvent.java b/framework/acl_host/android/util/StatsEvent.java
+index 56b483e..7c0090a 100644
+--- a/framework/acl_host/android/util/StatsEvent.java
++++ b/framework/acl_host/android/util/StatsEvent.java
+@@ -45,6 +45,12 @@ public final class StatsEvent {
+         public Builder writeFloat(final float value) { return this; }
+         public Builder writeString(final String value) { return this; }
+         public Builder writeByteArray(final byte[] value) { return this; }
++        // The array writers of API 34, which apps built for it call
++        public Builder writeBooleanArray(final boolean[] value) { return this; }
++        public Builder writeIntArray(final int[] value) { return this; }
++        public Builder writeLongArray(final long[] value) { return this; }
++        public Builder writeFloatArray(final float[] value) { return this; }
++        public Builder writeStringArray(final String[] value) { return this; }
+         public Builder writeAttributionChain(final int[] uids, final String[] tags) { return this; }
+         public Builder writeKeyValuePairs(final SparseIntArray intMap, final SparseLongArray longMap,
+                 final SparseArray<String> stringMap, final SparseArray<Float> floatMap) { return this; }
