@@ -96,6 +96,18 @@ a4l-run app.apk --present                         # phone, tablet (Phosh)
 KIOSK_APP=a4l-run /path/app.apk --present         # car, TV with APERTA_KIOSK_APP: /etc/default/cage-kiosk
 ```
 
+Android apps can also be packages of the image: a recipe that inherits
+`apk-package` (`classes-recipe/`) fetches the APK with its checksum and
+installs it under `APERTA_APK_DIR` (`/usr/share/a4l/apps/<package>/`) with a
+desktop entry and its icon, so the shell lists it. Aurora Store
+(`apk-aurora-store`, from auroraoss.com) comes with Android support, as the
+app store; add others with `IMAGE_INSTALL:append = " apk-<app>"`.
+
+`a4l-aot` compiles the apps ahead of time on the device with the runtime's
+dex2oat (`a4l-aosp-runtime-dex2oat`), as Android does when it installs one:
+a user service at login, and when an app store installs an app. An app is
+compiled again only when it, the boot image or a4l changes.
+
 a4l is built with its automotive profile (Car App Library host) by default,
 which the smart-car image uses for Android Automotive apps. Its zero-copy
 Vulkan path needs Skia, built with clang: on scarthgap add meta-clang, or a4l
