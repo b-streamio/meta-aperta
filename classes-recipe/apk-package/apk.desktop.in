@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=@NAME@
+Exec=a4l-run @APK@ --present
+Icon=@PACKAGE@
+Categories=@CATEGORIES@
+StartupWMClass=@PACKAGE@
+Terminal=false
+X-A4L-Package=@PACKAGE@
