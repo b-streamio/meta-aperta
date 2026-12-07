@@ -1,0 +1,45 @@
+a4l-run: one instance of an app
+
+The shell starts an app again at each tap of its icon, and the copies share
+its data. While an app runs, a4l-run now leaves starting it again: flock
+holds a lock while it runs (ACL_MULTI_INSTANCE=1 allows more). The app does
+not inherit the lock (flock -o), nor an app it starts in turn.
+
+Upstream-Status: Pending
+
+--- a/a4l-run
++++ b/a4l-run
+@@ -47,9 +47,26 @@
+ set -- ${ACL_EXEC_WRAP:-} "$A4L" run "$APK" --vm=art --runtime="$R" "$@"
+ set +f
+ 
++# One instance of an app: the shell starts it again at each tap, and two
++# copies would share its data. While it runs, starting it again does nothing
++# (ACL_MULTI_INSTANCE=1 allows more). flock holds the lock while the app runs;
++# with -o the app does not, nor an app it starts in turn, which would keep it
++# past its own end.
++lock=
++if [ -z "${ACL_MULTI_INSTANCE:-}" ] && command -v flock >/dev/null 2>&1; then
++    lock="${XDG_RUNTIME_DIR:-/tmp}/a4l-run-$(id -u)-$(printf '%s' "$APK" | cksum | cut -d' ' -f1).lock"
++fi
++run() {
++    [ -n "$lock" ] || exec "$@"
++    rc=0
++    flock -n -o -E 75 "$lock" "$@" || rc=$?
++    [ "$rc" -ne 75 ] || echo "a4l-run: $APK is running already" >&2
++    exit "$rc"
++}
++
+ # a4l makes /system itself (a root of its own, as bubblewrap does) when the
+ # machine has none. Only an app uid other than the user's needs bubblewrap.
+-[ -z "${ACL_SANDBOX_UID:-}" ] && exec "$@"
++[ -z "${ACL_SANDBOX_UID:-}" ] && run "$@"
+ 
+ case "$ACL_SANDBOX_UID" in
+     *[!0-9]*)
+@@ -93,4 +110,4 @@
+     set -- "$@" "$w"
+     n=$((n - 1))
+ done
+-exec "$@"
++run "$@"

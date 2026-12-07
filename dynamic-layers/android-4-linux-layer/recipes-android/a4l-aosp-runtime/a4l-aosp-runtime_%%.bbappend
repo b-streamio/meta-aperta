@@ -1,5 +1,11 @@
 require ../a4l-compat.inc
 
+# a4l-run starts one instance of an app: the shell starts it again at each
+# tap. a4l-run is beside the runtime (S), in UNPACKDIR.
+FILESEXTRAPATHS:prepend := "${THISDIR}/a4l-aosp-runtime:"
+SRC_URI += "file://0001-a4l-run-one-instance-of-an-app.patch;patchdir=.."
+RDEPENDS:${PN} += "util-linux-flock"
+
 # The symbol fonts a4l's fonts.xml falls back to (a4l patch 0014): core, as
 # the faces it names are
 A4L_FONTS_CORE:append = " NotoSansSymbols-Regular-Subsetted.ttf NotoSansSymbols-Regular-Subsetted2.ttf"
