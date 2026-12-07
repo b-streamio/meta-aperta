@@ -1,5 +1,9 @@
 require ../a4l-compat.inc
 
+# The symbol fonts a4l's fonts.xml falls back to (a4l patch 0014): core, as
+# the faces it names are
+A4L_FONTS_CORE:append = " NotoSansSymbols-Regular-Subsetted.ttf NotoSansSymbols-Regular-Subsetted2.ttf"
+
 # The tarball, its bionic layout header and dex2oat, from the runtime builder
 APERTA_A4L_RUNTIME_UNPACK = "tarball offsets dex2oat"
 require ../a4l-runtime-built.inc
