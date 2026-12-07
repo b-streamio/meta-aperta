@@ -69,6 +69,8 @@ else
     # arm64 sysroot and llvm-project under /work (arm64-prereqs.sh).
     export ACL_AOSP_ROOT=$AOSP ACL_ARM64_SYSROOT=$W/arm64-sysroot LLVM_SRC=$W/llvm-project
     $A4L/tools/aosp/glibc-arm64/build-runtimes.sh
+    # leave the tree as an x86 build expects it, a failed run too
+    trap '$A4L/tools/aosp/glibc-arm64/apply.sh --revert $AOSP' EXIT
     $A4L/tools/aosp/glibc-arm64/apply.sh
     I=out/soong/.intermediates G=linux_glibc_arm64
     HOST_CROSS_OS=linux_glibc HOST_CROSS_ARCH=arm64 ALLOW_MISSING_DEPENDENCIES=true \
