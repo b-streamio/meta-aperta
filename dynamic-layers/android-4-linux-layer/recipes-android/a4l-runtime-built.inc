@@ -13,9 +13,18 @@
 
 APERTA_A4L_RUNTIME_ON = "${@'1' if d.getVar('APERTA_A4L_RUNTIME_BUILD') == '1' and d.getVar('A4L_AOSP_RUNTIME_DIR') else ''}"
 
-SRC_URI:remove = "${@' '.join(['file://${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFSETS}'] + \
-    (['file://${A4L_AOSP_RUNTIME_TARBALL};subdir=runtime'] if 'tarball' in d.getVar('APERTA_A4L_RUNTIME_UNPACK').split() else [])) \
-    if d.getVar('APERTA_A4L_RUNTIME_ON') else ''}"
+# What to leave out of SRC_URI. Read with d.getVar: a ${VAR} a recipe does
+# not define (A4L_AOSP_RUNTIME_TARBALL in a4l) would stop the expression from
+# being evaluated at all.
+def aperta_a4l_runtime_files(d):
+    if not d.getVar('APERTA_A4L_RUNTIME_ON'):
+        return ''
+    files = ['file://%s/%s' % (d.getVar('A4L_AOSP_RUNTIME_DIR'), d.getVar('A4L_BIONIC_OFFSETS'))]
+    if 'tarball' in d.getVar('APERTA_A4L_RUNTIME_UNPACK').split():
+        files.append('file://%s;subdir=runtime' % d.getVar('A4L_AOSP_RUNTIME_TARBALL'))
+    return ' '.join(files)
+
+SRC_URI:remove = "${@aperta_a4l_runtime_files(d)}"
 
 do_unpack[depends] += "${@'a4l-aosp-runtime-build:do_deploy' if d.getVar('APERTA_A4L_RUNTIME_ON') else ''}"
 do_unpack[postfuncs] =+ "aperta_runtime_unpack"
