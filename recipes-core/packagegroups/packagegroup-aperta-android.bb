@@ -11,3 +11,7 @@ inherit packagegroup
 PACKAGE_ARCH = "${TUNE_PKGARCH}"
 
 RDEPENDS:${PN} = "${APERTA_ANDROID}"
+
+# With a4l, the compiler of apps ahead of time and an app store: Aurora
+# Store installs apps from Google Play. More apps: IMAGE_INSTALL.
+RDEPENDS:${PN} += "${@'a4l-aot apk-aurora-store' if d.getVar('APERTA_ANDROID') else ''}"
