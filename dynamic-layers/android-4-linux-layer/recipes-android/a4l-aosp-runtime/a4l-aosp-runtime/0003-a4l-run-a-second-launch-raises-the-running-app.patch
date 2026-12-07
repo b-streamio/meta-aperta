@@ -1,0 +1,46 @@
+a4l-run: a second launch raises the running app
+
+A tap on an app that runs already did nothing, and an app whose window had
+gone behind others could not be reached from its icon: Netflix looked as if
+it did not start. Its window now comes up, as Android brings an app's task
+to the front. a4l-run names a FIFO beside the lock in ACL_RAISE_FIFO, which
+the running a4l reads (a4l patch 0020), and a second launch writes its
+activation token, or an empty line, into it.
+
+Upstream-Status: Pending
+
+--- a/a4l-run
++++ b/a4l-run
+@@ -48,20 +48,26 @@
+ set +f
+ 
+ # One instance of an app: the shell starts it again at each tap, and two
+-# copies would share its data. While it runs, starting it again does nothing
+-# (ACL_MULTI_INSTANCE=1 allows more). flock holds the lock while the app runs;
+-# with -o the app does not, nor an app it starts in turn, which would keep it
+-# past its own end.
++# copies would share its data. While it runs, starting it again brings its
++# window up: the token of this launch, if any, goes into the FIFO the running
++# one reads (ACL_RAISE_FIFO). ACL_MULTI_INSTANCE=1 allows more instances.
++# flock holds the lock while the app runs; with -o the app does not, nor an
++# app it starts in turn, which would keep it past its own end.
+ lock=
+ if [ -z "${ACL_MULTI_INSTANCE:-}" ] && command -v flock >/dev/null 2>&1; then
+     lock="${XDG_RUNTIME_DIR:-/tmp}/a4l-run-$(id -u)-$(printf '%s' "$APK" | cksum | cut -d' ' -f1).lock"
++    export ACL_RAISE_FIFO="${lock%.lock}.raise"
+ fi
+ run() {
+     [ -n "$lock" ] || exec "$@"
+     rc=0
+     flock -n -o -E 75 "$lock" "$@" || rc=$?
+-    [ "$rc" -ne 75 ] || echo "a4l-run: $APK is running already" >&2
+-    exit "$rc"
++    [ "$rc" -eq 75 ] || exit "$rc"
++    echo "a4l-run: $APK is running already: raising it" >&2
++    # The running one keeps the FIFO open; a FIFO it left behind would block.
++    [ ! -p "$ACL_RAISE_FIFO" ] || timeout 2 sh -c 'printf "%s\n" "$1" >"$2"' \
++        sh "${XDG_ACTIVATION_TOKEN:-}" "$ACL_RAISE_FIFO" || true
++    exit 0
+ }
+ 
+ # a4l makes /system itself (a root of its own, as bubblewrap does) when the

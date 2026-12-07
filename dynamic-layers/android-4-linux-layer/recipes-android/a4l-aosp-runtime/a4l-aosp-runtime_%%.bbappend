@@ -7,9 +7,10 @@ FILESEXTRAPATHS:prepend := "${THISDIR}/a4l-aosp-runtime:"
 SRC_URI += " \
     file://0001-a4l-run-one-instance-of-an-app.patch;patchdir=.. \
     file://0002-a4l-run-each-installed-app-in-a-sandbox-of-its-own.patch;patchdir=.. \
+    file://0003-a4l-run-a-second-launch-raises-the-running-app.patch;patchdir=.. \
     file://a4l-sandbox \
 "
-RDEPENDS:${PN} += "util-linux-flock bubblewrap"
+RDEPENDS:${PN} += "util-linux-flock bubblewrap coreutils"
 
 # The app stores, which write the apps (Aurora), by package name: each app
 # runs in a sandbox of its own (a4l-sandbox), and only these write the others
