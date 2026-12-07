@@ -1,0 +1,62 @@
+ndk: an app thread that ends attached to the VM is detached
+
+Android's runtime detaches a thread that exits attached to the VM. a4l did
+not: ART's Thread stayed on the thread's donor and its pairing in the
+table, and the next thread bionic put at the same address inherited both.
+ART took it for the dead thread, whose stack was gone, and Discord and
+Kindle crashed in malloc as their threads came and went. bionic's thread
+exit callback (__libc_register_thread_exit_callback) now detaches such a
+thread, as w_DetachCurrentThread does.
+
+Upstream-Status: Pending
+
+diff --git a/src/ndk/bionic_runtime.cpp b/src/ndk/bionic_runtime.cpp
+index 09f9c0d..397fdb2 100644
+--- a/src/ndk/bionic_runtime.cpp
++++ b/src/ndk/bionic_runtime.cpp
+@@ -3462,6 +3462,12 @@ BionicRuntime* BionicRuntime::get() noexcept {
+   return g_rt;
+ }
+ 
++#if ACL_HAVE_JNI && (defined(__x86_64__) || defined(__aarch64__))
++namespace {
++void on_app_thread_exit();
++}
++#endif
++
+ BionicRuntime* BionicRuntime::instance(const BionicConfig& cfg,
+                                        std::string* error) {
+   if (g_rt)
+@@ -3526,6 +3532,15 @@ BionicRuntime* BionicRuntime::instance(const BionicConfig& cfg,
+              "attached thread's pthread_t is unknown to pthread_kill",
+              libc);
+     }
++#if ACL_HAVE_JNI && (defined(__x86_64__) || defined(__aarch64__))
++    // An app thread that ends attached to the VM: see on_app_thread_exit.
++    using RegisterExit = void (*)(void (*)());
++    if (auto reg = reinterpret_cast<RegisterExit>(
++            h ? rt.symbol(h, "__libc_register_thread_exit_callback") : nullptr)) {
++      BionicRuntime::RunScope scope(rt);
++      reg(&on_app_thread_exit);
++    }
++#endif
+   }
+ #if defined(__aarch64__) && ACL_BIONIC_OFFSETS_AVAILABLE
+   acl_ndk_tls_disp = static_cast<std::int64_t>(
+@@ -5069,6 +5084,16 @@ jint JNICALL w_DetachCurrentThread(JavaVM* vm) {
+     return JNI_ERR;
+   return w->real->functions->DetachCurrentThread(w->real);
+ }
++
++// bionic runs this on an app thread as it exits, on its thread pointer. A
++// thread that ends attached to the VM, which Android's runtime detaches for
++// it, left ART's Thread on its donor and its pairing behind, and the next
++// thread bionic put at its address inherited both: ART took it for the dead
++// thread, whose stack was gone (Discord's and Kindle's crashes in malloc).
++void on_app_thread_exit() {
++  if (glibc_fs_for(ndk_get_fs()) != 0)
++    (void)w_DetachCurrentThread(reinterpret_cast<JavaVM*>(&g_wrap_vm));
++}
+ }  // namespace
+ #endif  // __x86_64__
+ 
