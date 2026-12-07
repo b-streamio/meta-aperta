@@ -51,8 +51,13 @@ Its Yocto recipes live upstream in
 [meta-android-4-linux](https://github.com/android-4-linux/meta-android-4-linux);
 meta-aperta reuses them instead of copying them:
 
-1. Add meta-android-4-linux to `bblayers.conf` (on scarthgap/walnascar also
-   append `LAYERSERIES_COMPAT_android-4-linux-layer:append = " scarthgap"`
+meta-android-4-linux is built and tested on wrynose only. On scarthgap and
+walnascar it is untested: it parses with `a4l-compat.inc`, but the versions
+of a4l's dependencies (sdbus-c++, xdg-desktop-portal and others from meta-oe
+and meta-gnome) have not been checked there.
+
+1. Add meta-android-4-linux to `bblayers.conf` (on scarthgap/walnascar,
+   untested, also append `LAYERSERIES_COMPAT_android-4-linux-layer:append = " scarthgap"`
    and add meta-filesystems for xdg-desktop-portal's fuse3). Aperta's glue
    lives in `dynamic-layers/android-4-linux-layer/` and is parsed only then:
    `a4l-compat.inc` lets the wrynose recipes build on older releases,
