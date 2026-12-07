@@ -105,6 +105,15 @@ def aperta_aosp_builder_files(d):
     files = sorted(glob.glob(os.path.join(d.getVar('APERTA_AOSP_BUILDER'), '*')))
     return ' '.join('%s:True' % f for f in files if os.path.isfile(f))
 
+# The git fetcher's checkout borrows its objects from DL_DIR (alternates),
+# which the container does not see: git status there fails, and the staged
+# runtime reads as a clean checkout. Copy them in.
+do_unpack[postfuncs] += "aperta_aosp_dissociate"
+aperta_aosp_dissociate() {
+    git -C ${S} repack -a -d -q
+    rm -f ${S}/.git/objects/info/alternates
+}
+
 do_patch[postfuncs] += "aperta_aosp_stage_a4l_patches"
 python aperta_aosp_stage_a4l_patches() {
     import os, shutil
