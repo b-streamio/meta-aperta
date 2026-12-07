@@ -6,3 +6,9 @@ lock-enabled=false
 
 [sm.puri.phosh.lockscreen]
 require-unlock=false
+
+# A TV's HDMI-CEC remote, a remote's USB receiver and some USB audio devices
+# all register as keyboards: phosh's on-screen keyboard took them for a
+# hardware keyboard and never came up for a text field
+[mobi.phosh.osk]
+ignore-hw-keyboards=true
