@@ -39,6 +39,7 @@ SRC_URI += " \
     file://0016-ndk-an-app-thread-that-ends-attached-to-the-VM-is-detached.patch \
     file://0017-framework-StatsEvent.Builder-has-the-array-writers-of-API-34.patch \
     file://0018-ndk-JNI_GetCreatedJavaVMs-gives-an-app-thread-the-wrapped-VM.patch \
+    file://0019-ndk-a-CriticalNative-s-stub-passes-its-arguments-as-they-are.patch \
 "
 
 # The bionic layout header, from the runtime builder
