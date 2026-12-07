@@ -28,8 +28,15 @@ export ANDROID_ROOT=$R/art ANDROID_ART_ROOT=$R/art/apex/com.android.art \
     ANDROID_I18N_ROOT=$R/art/com.android.i18n ANDROID_TZDATA_ROOT=$R/art/com.android.tzdata \
     ANDROID_DATA=$DATA/a4l/android-data
 
-# What compiled code is valid for: the APK, the boot image, a4l's app jar
-inputs() { stat -c '%s %Y %n' "$1" "$R/fw/$ISA/boot.art" "$R/fw/hostboot.jar"; }
+# The class path a4l runs an app with, ahead of the APK: its app jar, and the
+# shared libraries an app may name (src/runtime/runtime_dir.cpp). The compiled
+# code is for that class path only: ART rejects it for another.
+CP=$R/fw/hostboot.jar
+[ ! -f "$R/fw/org.apache.http.legacy.jar" ] || CP=$CP:$R/fw/org.apache.http.legacy.jar
+
+# What compiled code is valid for: the APK, the boot image, the class path
+# shellcheck disable=SC2046
+inputs() { stat -c '%s %Y %n' "$1" "$R/fw/$ISA/boot.art" $(echo "$CP" | tr ':' ' '); }
 
 compile() {
     apk=$(realpath "$1") || return 1
@@ -57,7 +64,7 @@ compile() {
     if nice -n 19 "$DEX2OAT" --instruction-set=$ISA --instruction-set-features=default \
             --compiler-filter=$filter $prof --boot-image="$R/fw/boot.art" \
             --runtime-arg -Xbootclasspath:"$BCP" --runtime-arg -Xbootclasspath-locations:"$BCP" \
-            --class-loader-context="PCL[$R/fw/hostboot.jar]" \
+            --class-loader-context="PCL[$CP]" \
             --dex-file="$apk" --dex-location="$apk" --oat-file="$tmp.odex" \
             --android-root="$R/art" --host > "$tmp.log" 2>&1 &&
         mv -f "$tmp.vdex" "${odex%.*}.vdex" && mv -f "$tmp.odex" "$odex"; then
