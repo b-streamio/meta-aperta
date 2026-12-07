@@ -1,8 +1,8 @@
 SUMMARY = "Builds the a4l AOSP runtime that a4l-aosp-runtime packages"
 DESCRIPTION = "Runs tools/aosp-builder/build-runtime.sh: ART, the framework and \
 bionic built under udocker in the AOSP tree that a4l pins, from the a4l \
-checkout fetched and patched here (the patches of the a4l bbappend), staged \
-into A4L_AOSP_RUNTIME_DIR with meta-android-4-linux's staging script. a4l and \
+checkout fetched and patched here (the patches of the a4l bbappend), deployed \
+with sstate into A4L_AOSP_RUNTIME_DIR (meta-android-4-linux staging script). a4l and \
 a4l-aosp-runtime take the tarball and its bionic layout from there. The AOSP \
 tree stays in the build directory (a4l-runtime/), so a run after the first \
 rebuilds only what changed."
@@ -13,7 +13,7 @@ LIC_FILES_CHKSUM = "file://${COMMON_LICENSE_DIR}/MIT;md5=0835ade698e0bcf8506ecda
 # The a4l it builds the runtime for
 PV = "0.1.0+git"
 
-inherit nopackages
+inherit nopackages deploy
 
 INHIBIT_DEFAULT_DEPS = "1"
 EXCLUDE_FROM_WORLD = "1"
@@ -128,17 +128,16 @@ do_configure[noexec] = "1"
 do_install[noexec] = "1"
 do_populate_sysroot[noexec] = "1"
 
-# The AOSP sync (repo) and the container image are fetched by the builder
+# The AOSP sync (repo) and the container image are fetched by the builder.
+# The paths of the builder and of meta-android-4-linux differ between
+# checkouts: their files are in the signature, not where they are.
 do_compile[network] = "1"
 do_compile[lockfiles] = "${TOPDIR}/a4l-runtime.lock"
-do_compile[file-checksums] += "${@aperta_aosp_builder_files(d)}"
-do_compile[vardeps] += "A4L_AOSP_RUNTIME_DIR APERTA_AOSP_IMAGE"
-do_compile[vardepsexclude] += "APERTA_AOSP_JOBS APERTA_AOSP_GOGC APERTA_AOSP_GOMEMLIMIT"
+do_compile[file-checksums] += "${@aperta_aosp_builder_files(d)} ${APERTA_A4L_LAYERDIR}/scripts/a4l-stage-aosp-runtime.sh:True"
+do_compile[vardeps] += "APERTA_AOSP_IMAGE"
+do_compile[vardepsexclude] += "APERTA_AOSP_JOBS APERTA_AOSP_GOGC APERTA_AOSP_GOMEMLIMIT \
+    APERTA_AOSP_BUILDER APERTA_A4L_LAYERDIR"
 do_compile() {
-    # build-runtime.sh stages into ${TOPDIR}/a4l-runtime/out
-    [ "${A4L_AOSP_RUNTIME_DIR}" = "${TOPDIR}/a4l-runtime/out" ] ||
-        bbfatal "A4L_AOSP_RUNTIME_DIR is ${A4L_AOSP_RUNTIME_DIR}, the builder stages into ${TOPDIR}/a4l-runtime/out"
-
     BUILDDIR="${TOPDIR}" HOSTTOOLS_DIR="${HOSTTOOLS_DIR}" \
     A4L_SRC="${S}" A4L_META="${APERTA_A4L_LAYERDIR}" AOSP_PATCHES="${UNPACKDIR}/aosp-patches" \
     ARM64_DEBS="${UNPACKDIR}/arm64-debs" \
@@ -146,9 +145,21 @@ do_compile() {
     AOSP_IMAGE="${APERTA_AOSP_IMAGE}" JOBS="${APERTA_AOSP_JOBS}" \
     GOGC="${APERTA_AOSP_GOGC}" GOMEMLIMIT="${APERTA_AOSP_GOMEMLIMIT}" \
         ${APERTA_AOSP_BUILDER}/build-runtime.sh ${TARGET_ARCH}
+}
 
-    for f in a4l-aosp-runtime-${TARGET_ARCH}.tar.zst ${A4L_BIONIC_OFFSETS} \
-             a4l-aosp-runtime-${TARGET_ARCH}.dex2oat64; do
-        [ -f "${A4L_AOSP_RUNTIME_DIR}/$f" ] || bbfatal "the builder wrote no ${A4L_AOSP_RUNTIME_DIR}/$f"
+# What a4l and a4l-aosp-runtime take (A4L_AOSP_RUNTIME_DIR), deployed with
+# sstate: a build directory with this signature in its sstate cache or
+# mirror gets the runtime without building AOSP (do_compile is skipped).
+APERTA_A4L_RUNTIME_FILES = " \
+    a4l-aosp-runtime-${TARGET_ARCH}.tar.zst \
+    ${A4L_BIONIC_OFFSETS} \
+    a4l-aosp-runtime-${TARGET_ARCH}.dex2oat64 \
+"
+do_deploy() {
+    install -d ${DEPLOYDIR}/a4l-runtime
+    for f in ${APERTA_A4L_RUNTIME_FILES}; do
+        [ -f ${TOPDIR}/a4l-runtime/out/$f ] || bbfatal "the builder wrote no ${TOPDIR}/a4l-runtime/out/$f"
+        install -m 0644 ${TOPDIR}/a4l-runtime/out/$f ${DEPLOYDIR}/a4l-runtime/
     done
 }
+addtask deploy after do_compile before do_build

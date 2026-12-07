@@ -17,7 +17,7 @@ SRC_URI:remove = "${@' '.join(['file://${A4L_AOSP_RUNTIME_DIR}/${A4L_BIONIC_OFFS
     (['file://${A4L_AOSP_RUNTIME_TARBALL};subdir=runtime'] if 'tarball' in d.getVar('APERTA_A4L_RUNTIME_UNPACK').split() else [])) \
     if d.getVar('APERTA_A4L_RUNTIME_ON') else ''}"
 
-do_unpack[depends] += "${@'a4l-aosp-runtime-build:do_compile' if d.getVar('APERTA_A4L_RUNTIME_ON') else ''}"
+do_unpack[depends] += "${@'a4l-aosp-runtime-build:do_deploy' if d.getVar('APERTA_A4L_RUNTIME_ON') else ''}"
 do_unpack[postfuncs] =+ "aperta_runtime_unpack"
 aperta_runtime_unpack() {
     [ -n "${APERTA_A4L_RUNTIME_ON}" ] || return 0
