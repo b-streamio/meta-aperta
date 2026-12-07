@@ -1,0 +1,11 @@
+[Unit]
+Description=Compile the Android apps an app store installs (a4l)
+
+[Path]
+# where a4l's PackageInstaller puts an app: <package>/base.apk
+PathChanged=%h/.local/share/a4l/apps
+MakeDirectory=yes
+Unit=a4l-aot.service
+
+[Install]
+WantedBy=default.target

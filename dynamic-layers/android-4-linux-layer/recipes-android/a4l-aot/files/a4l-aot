@@ -1,0 +1,78 @@
+#!/bin/sh
+# Compile Android apps ahead of time for a4l with the runtime's dex2oat, what
+# Android does when it installs an app: the app then starts compiled, not
+# interpreted. Each APK is compiled once, and again when it, the runtime's
+# boot image or a4l's app jar changes. ART takes the result by itself, and an
+# APK that is not compiled runs as before.
+#
+# Usage: a4l-aot [<app.apk>...]
+#   Without arguments: every APK of the image (@APKDIR@/<package>/base.apk)
+#   and of the user ($XDG_DATA_HOME/a4l/apps/<package>/base.apk, where an app
+#   store installs). The code goes beside the APK (oat/<isa>/), or into the
+#   user's dalvik-cache when the APK's directory is read-only.
+set -u
+
+R=@A4L_RUNTIME_DIR@
+DEX2OAT=$R/art/bin/dex2oat64
+DATA=${XDG_DATA_HOME:-$HOME/.local/share}
+case $(uname -m) in
+    aarch64) ISA=arm64 ;;
+    x86_64) ISA=x86_64 ;;
+    *) exit 0 ;;
+esac
+[ -x "$DEX2OAT" ] || { echo "a4l-aot: no $DEX2OAT" >&2; exit 0; }
+BCP=$(cat "$R/fw/$ISA/boot.bcp") || exit 1
+
+# The environment a4l gives an app (ANDROID_DATA: its dalvik-cache)
+export ANDROID_ROOT=$R/art ANDROID_ART_ROOT=$R/art/apex/com.android.art \
+    ANDROID_I18N_ROOT=$R/art/com.android.i18n ANDROID_TZDATA_ROOT=$R/art/com.android.tzdata \
+    ANDROID_DATA=$DATA/a4l/android-data
+
+# What compiled code is valid for: the APK, the boot image, a4l's app jar
+inputs() { stat -c '%s %Y %n' "$1" "$R/fw/$ISA/boot.art" "$R/fw/hostboot.jar"; }
+
+compile() {
+    apk=$(realpath "$1") || return 1
+    dir=${apk%/*} file=${apk##*/}
+    # ART's names: oat/<isa>/<name>.odex beside the APK, else
+    # dalvik-cache/<isa>/<path with @ for />@classes.dex
+    if [ -w "$dir" ]; then
+        odex=$dir/oat/$ISA/${file%.*}.odex
+    else
+        odex=$ANDROID_DATA/dalvik-cache/$ISA/$(printf %s "${apk#/}" | tr / @)@classes.dex
+    fi
+    stamp=${odex%.*}.a4l-aot
+    want=$(inputs "$apk") || return 1
+    [ "$(cat "$stamp" 2>/dev/null)" = "$want" ] && return 0
+
+    mkdir -p "${odex%/*}" || return 1
+    tmp=${odex%/*}/.a4l-aot.$$
+    # The APK's baseline profile: its startup code. Without one, only verify
+    # (the .vdex), which still spares the app that at each start.
+    filter=verify prof=
+    if a4l profile "$apk" "$tmp.prof" --location="$apk" >/dev/null 2>&1; then
+        filter=speed-profile prof=--profile-file=$tmp.prof
+    fi
+    echo "a4l-aot: $apk ($filter)"
+    if nice -n 19 "$DEX2OAT" --instruction-set=$ISA --instruction-set-features=default \
+            --compiler-filter=$filter $prof --boot-image="$R/fw/boot.art" \
+            --runtime-arg -Xbootclasspath:"$BCP" --runtime-arg -Xbootclasspath-locations:"$BCP" \
+            --class-loader-context="PCL[$R/fw/hostboot.jar]" \
+            --dex-file="$apk" --dex-location="$apk" --oat-file="$tmp.odex" \
+            --android-root="$R/art" --host > "$tmp.log" 2>&1 &&
+        mv -f "$tmp.vdex" "${odex%.*}.vdex" && mv -f "$tmp.odex" "$odex"; then
+        printf '%s\n' "$want" > "$stamp"
+    else
+        echo "a4l-aot: $apk not compiled: $(tail -n 1 "$tmp.log")" >&2
+    fi
+    rm -f "$tmp".*
+}
+
+if [ $# -gt 0 ]; then
+    for apk; do compile "$apk"; done
+else
+    for apk in @APKDIR@/*/base.apk "$DATA"/a4l/apps/*/base.apk; do
+        [ -f "$apk" ] && compile "$apk"
+    done
+fi
+exit 0

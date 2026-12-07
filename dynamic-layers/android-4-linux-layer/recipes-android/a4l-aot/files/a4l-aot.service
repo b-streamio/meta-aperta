@@ -1,0 +1,14 @@
+[Unit]
+Description=Compile Android apps ahead of time (a4l)
+Documentation=man:dex2oat
+
+[Service]
+Type=oneshot
+# an app store writes an app in more than one step: let it finish
+ExecStartPre=/bin/sleep 10
+ExecStart=@BINDIR@/a4l-aot
+Nice=19
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=default.target
