@@ -1,0 +1,211 @@
+ndk: JNI_GetCreatedJavaVMs gives an app thread the wrapped VM
+
+An app library that finds the VM itself, with JNI_GetCreatedJavaVMs and
+not from JNI_OnLoad, got ART's own JavaVM. Its AttachCurrentThread then
+ran ART on the thread's bionic thread pointer, where glibc's malloc finds
+no per-thread cache. Kindle's Rust plugins do this (the duchess crate),
+and Kindle died in malloc under art::Thread::Thread at start.
+
+libart's JNI_GetCreatedJavaVMs now jumps to a4l's, which answers with
+the wrapped VM on a bionic thread pointer and with ART's on a glibc one.
+
+Upstream-Status: Pending
+
+diff --git a/src/ndk/bionic_runtime.cpp b/src/ndk/bionic_runtime.cpp
+index 397fdb2..7cb023f 100644
+--- a/src/ndk/bionic_runtime.cpp
++++ b/src/ndk/bionic_runtime.cpp
+@@ -73,6 +73,7 @@
+ #endif
+ 
+ #include "log/log.h"
++#include "ndk/created_vms.h"
+ #include "ndk/thread_pointer.h"
+ 
+ namespace acl::ndk {
+@@ -5289,6 +5290,7 @@ JavaVM* BionicRuntime::wrap_java_vm(JavaVM* real_vm, JNIEnv* real_env) {
+   g_wrap_vm.real = real_vm;
+   g_wrap_vm.wrap_env = reinterpret_cast<JNIEnv*>(&t_wrap_env);
+   wrap_env_ = reinterpret_cast<JNIEnv*>(&t_wrap_env);
++  hook_created_vms(reinterpret_cast<JavaVM*>(&g_wrap_vm), real_vm);
+   return reinterpret_cast<JavaVM*>(&g_wrap_vm);
+ #else
+   (void)real_vm;
+diff --git a/src/ndk/created_vms.cpp b/src/ndk/created_vms.cpp
+new file mode 100644
+index 0000000..2699bf4
+--- /dev/null
++++ b/src/ndk/created_vms.cpp
+@@ -0,0 +1,130 @@
++// SPDX-License-Identifier: Apache-2.0
++// Provenance: original a4l. The JNI_GetCreatedJavaVMs contract is the public
++// JNI invocation API; the branch encodings are the Arm A64 and Intel 64
++// instruction sets. No GPL-3.0 sources.
++//
++// An app's native code that finds the VM itself, with JNI_GetCreatedJavaVMs
++// and not from JNI_OnLoad (Kindle's Rust plugins do, through the duchess
++// crate), got ART's own JavaVM. Its AttachCurrentThread then ran ART on the
++// app thread's bionic thread pointer, where glibc's malloc finds no
++// per-thread cache: Kindle died in malloc under art::Thread::Thread.
++//
++// libart's JNI_GetCreatedJavaVMs is made to jump here. A caller on a bionic
++// thread pointer gets a4l's wrapped VM, which moves each call to the thread's
++// glibc side; ART and the host, on glibc's, get the real one. There is one VM
++// in the process, so the answer needs no lock and no thread-local: it is read
++// on whichever thread pointer the caller has.
++#include "ndk/created_vms.h"
++
++#if ACL_HAVE_JNI
++#include <dlfcn.h>
++#include <sys/mman.h>
++#include <unistd.h>
++
++#include <atomic>
++#include <cstdint>
++#include <cstring>
++
++#include "log/log.h"
++#include "ndk/thread_pointer.h"
++
++namespace acl::ndk {
++namespace {
++
++constexpr const char* kTag = "acl.ndk";
++
++JavaVM* g_wrapped = nullptr;
++JavaVM* g_real = nullptr;
++
++std::uintptr_t thread_pointer() {
++  std::uintptr_t tp = 0;
++#if defined(__aarch64__)
++  asm volatile("mrs %0, tpidr_el0" : "=r"(tp));
++#elif defined(__x86_64__)
++  asm volatile("mov %%fs:0, %0" : "=r"(tp));
++#endif
++  return tp;
++}
++
++// No stack protector: on x86-64 its canary is read through %fs, which may be
++// bionic's here.
++extern "C" __attribute__((no_stack_protector)) jint acl_get_created_vms(
++    JavaVM** vms,
++    jsize len,
++    jsize* count) {
++  JavaVM* vm = is_glibc_thread_pointer(thread_pointer()) ? g_real : g_wrapped;
++  if (count != nullptr)
++    *count = 1;
++  if (vms != nullptr && len > 0)
++    vms[0] = vm;
++  return JNI_OK;
++}
++
++// The instructions that jump to `target`, written over the start of `fn`.
++std::size_t jump_code(std::uint8_t* out, void* target) {
++  const auto to = reinterpret_cast<std::uint64_t>(target);
++#if defined(__aarch64__)
++  const std::uint32_t ldr_x16 = 0x58000050;  // ldr x16, #8
++  const std::uint32_t br_x16 = 0xd61f0200;   // br x16
++  std::memcpy(out, &ldr_x16, 4);
++  std::memcpy(out + 4, &br_x16, 4);
++  std::memcpy(out + 8, &to, 8);
++  return 16;
++#elif defined(__x86_64__)
++  out[0] = 0x48;  // movabs rax, imm64
++  out[1] = 0xb8;
++  std::memcpy(out + 2, &to, 8);
++  out[10] = 0xff;  // jmp rax
++  out[11] = 0xe0;
++  return 12;
++#else
++  (void)out;
++  (void)to;
++  return 0;
++#endif
++}
++
++bool redirect(void* fn, void* target) {
++  std::uint8_t code[16];
++  const std::size_t n = jump_code(code, target);
++  if (n == 0)
++    return false;
++  const auto page = static_cast<std::uintptr_t>(::sysconf(_SC_PAGESIZE));
++  const auto start = reinterpret_cast<std::uintptr_t>(fn) & ~(page - 1);
++  const auto end = reinterpret_cast<std::uintptr_t>(fn) + n;
++  const std::size_t len = ((end - start + page - 1) / page) * page;
++  void* const at = reinterpret_cast<void*>(start);
++  if (::mprotect(at, len, PROT_READ | PROT_WRITE | PROT_EXEC) != 0)
++    return false;
++  std::memcpy(fn, code, n);
++  const bool ok = ::mprotect(at, len, PROT_READ | PROT_EXEC) == 0;
++  auto* const p = static_cast<char*>(fn);
++  __builtin___clear_cache(p, p + n);
++  return ok;
++}
++
++}  // namespace
++
++bool hook_created_vms(JavaVM* wrapped, JavaVM* real) {
++  // Each library's JNI_OnLoad wraps the VM again: the first does this.
++  static std::atomic<bool> done{false};
++  if (wrapped == nullptr || real == nullptr || done.exchange(true))
++    return false;
++  g_wrapped = wrapped;
++  g_real = real;
++  void* const art = ::dlopen("libart.so", RTLD_NOW | RTLD_NOLOAD);
++  void* const fn =
++      art != nullptr ? ::dlsym(art, "JNI_GetCreatedJavaVMs") : nullptr;
++  if (art != nullptr)
++    ::dlclose(art);
++  if (fn == nullptr || !redirect(fn, reinterpret_cast<void*>(&acl_get_created_vms))) {
++    log::w(kTag, "JNI_GetCreatedJavaVMs: libart's is not redirected; an app "
++                 "library that finds the VM itself gets ART's own");
++    return false;
++  }
++  log::i(kTag, "JNI_GetCreatedJavaVMs: app threads get the wrapped VM");
++  return true;
++}
++
++}  // namespace acl::ndk
++#endif  // ACL_HAVE_JNI
+diff --git a/src/ndk/created_vms.h b/src/ndk/created_vms.h
+new file mode 100644
+index 0000000..0be89c6
+--- /dev/null
++++ b/src/ndk/created_vms.h
+@@ -0,0 +1,23 @@
++// SPDX-License-Identifier: Apache-2.0
++// Provenance: original a4l. No GPL-3.0 sources.
++//
++// JNI_GetCreatedJavaVMs answered for an app's native code: see created_vms.cpp.
++#ifndef ACL_NDK_CREATED_VMS_H
++#define ACL_NDK_CREATED_VMS_H
++
++#include "acl_config.h"
++
++#if ACL_HAVE_JNI
++#include <jni.h>
++
++namespace acl::ndk {
++
++// Make libart's JNI_GetCreatedJavaVMs hand `wrapped` to a caller on a bionic
++// thread pointer and `real` to one on a glibc thread pointer. The first call
++// does it; true only then, and only if libart could be changed (logged).
++bool hook_created_vms(JavaVM* wrapped, JavaVM* real);
++
++}  // namespace acl::ndk
++
++#endif  // ACL_HAVE_JNI
++#endif  // ACL_NDK_CREATED_VMS_H
+diff --git a/src/ndk/meson.build b/src/ndk/meson.build
+index 6f16742..45518d0 100644
+--- a/src/ndk/meson.build
++++ b/src/ndk/meson.build
+@@ -89,7 +89,7 @@ endif
+ 
+ acl_ndk = static_library(
+   'acl_ndk',
+-  files('ndk.cpp', 'bionic_runtime.cpp', 'native_bind.cpp', 'webview_functor_vk.cpp') + [bionic_offsets_h],
++  files('ndk.cpp', 'bionic_runtime.cpp', 'created_vms.cpp', 'native_bind.cpp', 'webview_functor_vk.cpp') + [bionic_offsets_h],
+   include_directories : [config_inc, core_inc],
+   dependencies : ndk_deps,
+   cpp_args : ['-fno-stack-protector'],
