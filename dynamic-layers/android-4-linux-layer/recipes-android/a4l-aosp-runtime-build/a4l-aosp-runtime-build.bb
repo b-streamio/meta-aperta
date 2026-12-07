@@ -147,7 +147,8 @@ do_compile() {
     GOGC="${APERTA_AOSP_GOGC}" GOMEMLIMIT="${APERTA_AOSP_GOMEMLIMIT}" \
         ${APERTA_AOSP_BUILDER}/build-runtime.sh ${TARGET_ARCH}
 
-    for f in a4l-aosp-runtime-${TARGET_ARCH}.tar.zst ${A4L_BIONIC_OFFSETS}; do
+    for f in a4l-aosp-runtime-${TARGET_ARCH}.tar.zst ${A4L_BIONIC_OFFSETS} \
+             a4l-aosp-runtime-${TARGET_ARCH}.dex2oat64; do
         [ -f "${A4L_AOSP_RUNTIME_DIR}/$f" ] || bbfatal "the builder wrote no ${A4L_AOSP_RUNTIME_DIR}/$f"
     done
 }

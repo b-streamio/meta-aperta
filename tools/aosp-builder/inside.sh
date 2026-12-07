@@ -72,6 +72,7 @@ else
     m -j"$JOBS" --skip-soong-tests --soong-only \
         $I/art/runtime/libart/${G}_shared/libart.so \
         $I/art/dalvikvm/dalvikvm/$G/dalvikvm64 \
+        $I/art/dex2oat/dex2oat/$G/dex2oat64 \
         $I/art/openjdkjvm/libopenjdkjvm/${G}_shared/libopenjdkjvm.so \
         $I/art/compiler/libart-compiler/${G}_shared/libart-compiler.so \
         $I/libcore/libjavacore/${G}_shared/libjavacore.so \
@@ -108,3 +109,16 @@ mkdir -p $RUNTIME_OUT
 /meta-a4l/scripts/a4l-stage-aosp-runtime.sh --arch "$ARCH" \
     --a4l $A4L --aosp $AOSP --webview --boot-image \
     --out $RUNTIME_OUT/a4l-aosp-runtime-"$ARCH".tar.zst
+
+# dex2oat for the target, beside the tarball: compiles apps ahead of time on
+# the device (a4l-aosp-runtime-dex2oat). Linked statically but for glibc, so
+# it needs nothing from the runtime.
+if [ "$ARCH" = x86_64 ]; then
+    DEX2OAT=$AOSP/out/host/linux-x86/bin/dex2oat64
+else
+    DEX2OAT=$AOSP/out/soong/.intermediates/art/dex2oat/dex2oat/linux_glibc_arm64/dex2oat64
+fi
+# without its symbols: about 20 MB, not 200
+$AOSP/prebuilts/clang/host/linux-x86/llvm-binutils-stable/llvm-strip \
+    -o $RUNTIME_OUT/a4l-aosp-runtime-"$ARCH".dex2oat64 "$DEX2OAT"
+chmod 0755 $RUNTIME_OUT/a4l-aosp-runtime-"$ARCH".dex2oat64

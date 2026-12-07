@@ -8,7 +8,8 @@
 #
 # APERTA_A4L_RUNTIME_UNPACK: what the recipe takes. offsets is the bionic
 # layout header, at ${UNPACKDIR}${A4L_AOSP_RUNTIME_DIR}/; tarball the runtime,
-# unpacked into ${UNPACKDIR}/runtime.
+# unpacked into ${UNPACKDIR}/runtime; dex2oat the target's dex2oat64, at
+# ${UNPACKDIR}/dex2oat64.
 
 APERTA_A4L_RUNTIME_ON = "${@'1' if d.getVar('APERTA_A4L_RUNTIME_BUILD') == '1' and d.getVar('A4L_AOSP_RUNTIME_DIR') else ''}"
 
@@ -27,6 +28,11 @@ aperta_runtime_unpack() {
         rm -rf ${UNPACKDIR}/runtime
         install -d ${UNPACKDIR}/runtime
         tar -I zstd -xf ${A4L_AOSP_RUNTIME_TARBALL} -C ${UNPACKDIR}/runtime
+        ;;
+    esac
+    case " ${APERTA_A4L_RUNTIME_UNPACK} " in
+    *" dex2oat "*)
+        install -m 0755 $dir/a4l-aosp-runtime-${TARGET_ARCH}.dex2oat64 ${UNPACKDIR}/dex2oat64
         ;;
     esac
 }
