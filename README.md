@@ -110,8 +110,9 @@ compiled again only when it, the boot image or a4l changes.
 
 a4l is built with its automotive profile (Car App Library host) by default,
 which the smart-car image uses for Android Automotive apps. Its zero-copy
-Vulkan path needs Skia, built with clang: on scarthgap add meta-clang, or a4l
-falls back to `wl_shm` presentation.
+Vulkan path needs Skia, built with clang: on scarthgap meta-clang is required.
+Without it the `a4l` recipe is skipped, as Android apps do not show through
+`wl_shm` presentation alone.
 
 ## Layer dependencies (add to bblayers.conf)
 
