@@ -14,5 +14,8 @@ do_install:append() {
 }
 PACKAGES =+ "${PN}-dex2oat"
 FILES:${PN}-dex2oat = "${A4L_RUNTIME_DIR}/art/bin/dex2oat64"
-RDEPENDS:${PN}-dex2oat = "${PN}"
+# A glibc program (AOSP's linux_glibc target), unlike the bionic rest of the
+# runtime. EXCLUDE_FROM_SHLIBS turns the recipe's automatic library
+# dependencies off, so they are named here.
+RDEPENDS:${PN}-dex2oat = "${PN} glibc libgcc"
 ALLOW_EMPTY:${PN}-dex2oat = "1"
