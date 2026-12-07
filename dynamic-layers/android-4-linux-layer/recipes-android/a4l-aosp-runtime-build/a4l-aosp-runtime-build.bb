@@ -30,6 +30,16 @@ SRC_URI = " \
     file://0003-storage-IStorageManager-answers-getVolumes-and-getAllocatableBytes.patch \
     file://0004-pkg-getSharedLibraries-gives-no-libraries.patch \
     file://0005-ndk-libnativewindow.so.patch \
+    file://0006-ndk-libvulkan.so-without-a-driver.patch \
+    file://0007-ndk-libandroid.so-has-the-system-font-and-trace-counter-calls.patch \
+    file://0008-ndk-glEGLImageTargetRenderbufferStorageOES-is-forwarded.patch \
+    file://0009-runtime-org.apache.http.legacy-is-on-the-app-s-class-path.patch \
+    file://0010-ndk-bind-the-natives-a-loaded-library-s-own-dependencies-export.patch \
+    file://0011-ime-the-focused-text-view-is-the-input-method-s-and-shown-again-on-request.patch \
+    file://0012-services-a-service-in-an-isolated-process-is-not-started.patch \
+    file://0013-runtime-libaudioeffect-jni.so-and-JNI-OnLoad-once-a-library.patch \
+    file://0014-fonts-Android-s-symbols-as-fallbacks.patch \
+    file://0015-ndk-libstdc-.so-from-the-tree-s-bionic-when-there-is-no-NDK.patch \
     file://soong-go-memory.patch;apply=no;subdir=aosp-patches/build/soong \
 "
 SRCREV_a4l = "${A4L_SRCREV}"

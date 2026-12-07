@@ -56,8 +56,11 @@ $A4L/tools/aosp/glibc-arm64/apply.sh --revert $AOSP
 BOOT_JARS="framework-minus-apex framework-graphics ext telephony-common voip-common ims-common"
 # the fonts of a4l's tools/aosp/fonts-min.xml, which staging takes from the
 # product's system/fonts
-FONTS="DroidSansMono.ttf NotoSerif-Regular.ttf Roboto-Regular.ttf RobotoStatic-Regular.ttf"
-m -j"$JOBS" build-art-host framework-res fonts.xml $FONTS $BOOT_JARS ${AOSP_EXTRA_MODULES:-}
+FONTS="DroidSansMono.ttf NotoSerif-Regular.ttf Roboto-Regular.ttf RobotoStatic-Regular.ttf
+    NotoSansSymbols-Regular-Subsetted.ttf NotoSansSymbols-Regular-Subsetted2.ttf"
+# the shared libraries an app may name (<uses-library>), which staging puts in fw/
+SHARED_JARS="org.apache.http.legacy"
+m -j"$JOBS" build-art-host framework-res fonts.xml $FONTS $BOOT_JARS $SHARED_JARS ${AOSP_EXTRA_MODULES:-}
 
 if [ "$ARCH" = x86_64 ]; then
     m -j"$JOBS" libandroid_runtime libacl_graphics_jni libacl_gles_jni
@@ -102,6 +105,8 @@ else
         $I/bionic/linker/ld-android/${B}_shared/ld-android.so \
         $I/external/libcxx/libc++/${B}_shared/libc++.so \
         $I/external/zlib/libz/${B}_shared/libz-host.so \
+        $I/bionic/libc/libstdc++/${B}_static/libstdc++.a \
+        $I/bionic/libc/async_safe/libasync_safe/${B}_static/libasync_safe.a \
         out/soong/ndk_headers.timestamp
 fi
 

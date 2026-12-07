@@ -1,0 +1,93 @@
+ndk: bind the natives a loaded library's own dependencies export
+
+ART finds a native in a library the loaded one depends on, as its dlsym
+searches the dependencies: YouTube's libelements.so has its natives in
+libgoogle3.so, which it needs. a4l bound only those the loaded library
+exports, and the app failed with UnsatisfiedLinkError. The Java_* exports of
+the app libraries it needs, those beside it, are bound too.
+
+Upstream-Status: Pending
+
+diff --git a/src/ndk/native_bind.cpp b/src/ndk/native_bind.cpp
+index a3ee416..1ea0650 100644
+--- a/src/ndk/native_bind.cpp
++++ b/src/ndk/native_bind.cpp
+@@ -19,6 +19,7 @@
+ #include <set>
+ #include <string>
+ #include <string_view>
++#include <vector>
+ 
+ #include "log/log.h"
+ #include "ndk/bionic_runtime.h"
+@@ -366,10 +367,12 @@ std::string class_binary_name(const char* tail) {
+ }
+ 
+ // Walk a .so's ELF .dynsym for exported (defined) Java_* FUNC symbols and
+-// collect the distinct classes they belong to (binary names). The .so is
+-// trusted (a4l's own bionic linker just loaded it); still bounds-check the
+-// section table so a truncated file can't fault us.
+-std::set<std::string> java_native_classes(const char* so_path) {
++// collect the distinct classes they belong to (binary names), and its
++// DT_NEEDED names into *needed. The .so is trusted (a4l's own bionic linker
++// just loaded it); still bounds-check the section table so a truncated file
++// can't fault us.
++std::set<std::string> java_native_classes(const char* so_path,
++                                          std::vector<std::string>* needed) {
+   std::set<std::string> classes;
+   const int fd = ::open(so_path, O_RDONLY | O_CLOEXEC);
+   if (fd < 0)
+@@ -395,6 +398,22 @@ std::set<std::string> java_native_classes(const char* so_path) {
+     return classes;
+   }
+   const auto* sh = reinterpret_cast<const Elf64_Shdr*>(base + eh.e_shoff);
++  for (int i = 0; needed != nullptr && i < eh.e_shnum; ++i) {
++    if (sh[i].sh_type != SHT_DYNAMIC || sh[i].sh_link >= eh.e_shnum ||
++        sh[i].sh_offset + sh[i].sh_size > size)
++      continue;
++    const Elf64_Shdr& str = sh[sh[i].sh_link];
++    if (str.sh_offset >= size)
++      continue;
++    const auto* dyn = reinterpret_cast<const Elf64_Dyn*>(base + sh[i].sh_offset);
++    const std::size_t strmax = size - str.sh_offset;
++    for (std::size_t k = 0; k < sh[i].sh_size / sizeof(Elf64_Dyn); ++k) {
++      if (dyn[k].d_tag == DT_NULL)
++        break;
++      if (dyn[k].d_tag == DT_NEEDED && dyn[k].d_un.d_val < strmax)
++        needed->emplace_back(base + str.sh_offset + dyn[k].d_un.d_val);
++    }
++  }
+   for (int i = 0; i < eh.e_shnum; ++i) {
+     if (sh[i].sh_type != SHT_DYNSYM || sh[i].sh_entsize == 0 ||
+         sh[i].sh_link >= eh.e_shnum)
+@@ -436,7 +455,29 @@ int bind_lib_natives(BionicRuntime& rt,
+                      const char* so_path) {
+   if (handle == nullptr || loader == nullptr || so_path == nullptr)
+     return 0;
+-  const std::set<std::string> classes = java_native_classes(so_path);
++  // The lib's own Java_* exports, and those of the app libraries it needs,
++  // those beside it: ART finds a native in a library the loaded one depends
++  // on (its dlsym searches the dependencies), as YouTube's libelements.so
++  // has its natives in libgoogle3.so. dlsym on `handle` finds them there too.
++  std::set<std::string> classes;
++  const std::string so(so_path);
++  const std::string dir = so.substr(0, so.rfind('/') + 1);
++  std::vector<std::string> todo{so};
++  std::set<std::string> seen{so};
++  while (!todo.empty()) {
++    const std::string lib = std::move(todo.back());
++    todo.pop_back();
++    std::vector<std::string> needed;
++    classes.merge(java_native_classes(lib.c_str(), &needed));
++    for (const std::string& n : needed) {
++      const std::string path = dir + n;
++      if (n.find('/') == std::string::npos && !seen.count(path) &&
++          ::access(path.c_str(), R_OK) == 0) {
++        seen.insert(path);
++        todo.push_back(path);
++      }
++    }
++  }
+   if (classes.empty())
+     return 0;
+ 

@@ -15,7 +15,8 @@ RRECOMMENDS:${PN}:append = " \
 "
 
 # a4l changes Aperta carries until a4l has them: an app store installs apps
-# through PackageInstaller and phosh lists them. The runtime builder
+# through PackageInstaller and phosh lists them, and what YouTube's native
+# libraries and classes need to load. The runtime builder
 # (a4l-aosp-runtime-build) applies the same files to its a4l checkout, so the
 # executable and the runtime's jars agree.
 FILESEXTRAPATHS:prepend := "${THISDIR}/a4l:"
@@ -25,6 +26,16 @@ SRC_URI += " \
     file://0003-storage-IStorageManager-answers-getVolumes-and-getAllocatableBytes.patch \
     file://0004-pkg-getSharedLibraries-gives-no-libraries.patch \
     file://0005-ndk-libnativewindow.so.patch \
+    file://0006-ndk-libvulkan.so-without-a-driver.patch \
+    file://0007-ndk-libandroid.so-has-the-system-font-and-trace-counter-calls.patch \
+    file://0008-ndk-glEGLImageTargetRenderbufferStorageOES-is-forwarded.patch \
+    file://0009-runtime-org.apache.http.legacy-is-on-the-app-s-class-path.patch \
+    file://0010-ndk-bind-the-natives-a-loaded-library-s-own-dependencies-export.patch \
+    file://0011-ime-the-focused-text-view-is-the-input-method-s-and-shown-again-on-request.patch \
+    file://0012-services-a-service-in-an-isolated-process-is-not-started.patch \
+    file://0013-runtime-libaudioeffect-jni.so-and-JNI-OnLoad-once-a-library.patch \
+    file://0014-fonts-Android-s-symbols-as-fallbacks.patch \
+    file://0015-ndk-libstdc-.so-from-the-tree-s-bionic-when-there-is-no-NDK.patch \
 "
 
 # The bionic layout header, from the runtime builder

@@ -1,0 +1,31 @@
+ndk: libstdc++.so from the tree's bionic when there is no NDK
+
+An app library that DT_NEEDs libstdc++.so (Netflix's) failed to load when
+staging found no NDK to take it from. On arm64 the tree's own bionic
+libstdc++ (the operator new/delete and __cxa_guard the NDK's is a copy of)
+is linked into one instead, when it is built.
+
+Upstream-Status: Pending
+
+diff --git a/tools/stage-bionic-runtime.sh b/tools/stage-bionic-runtime.sh
+index c6b3629..8f32798 100755
+--- a/tools/stage-bionic-runtime.sh
++++ b/tools/stage-bionic-runtime.sh
+@@ -149,6 +149,17 @@ if [ "${ACL_BIONIC_ARCH:-x86_64}" = "arm64" ]; then
+       "$A_CRTB_SO" "$HERE/../src/ndk/bionic/$src" "$A_CRTE_SO" "$SYS/libc.so" $extra -fuse-ld=lld
+   done
+   stage_libstdcxx aarch64-linux-android "$SYS"
++  # No NDK: Android's own, from the tree's bionic (its libstdc++ module, which the NDK's is a
++  # copy of): an app library that DT_NEEDs it (Netflix's) failed to load without it.
++  A_STDCXX="$INT/bionic/libc/libstdc++/${V}_static/libstdc++.a"
++  A_ASYNC="$INT/bionic/libc/async_safe/libasync_safe/${V}_static/libasync_safe.a"
++  if [ ! -e "$SYS/libstdc++.so" ] && [ -e "$A_STDCXX" ] && [ -e "$A_ASYNC" ]; then
++    "$CLANG" --target=aarch64-linux-android31 -shared -nostdlib -fuse-ld=lld \
++      -Wl,-soname,libstdc++.so -Wl,-z,now -Wl,--exclude-libs,ALL -o "$SYS/libstdc++.so" \
++      "$A_CRTB_SO" -Wl,--whole-archive "$A_STDCXX" -Wl,--no-whole-archive "$A_ASYNC" \
++      "$A_CRTE_SO" "$SYS/libc.so"
++    say "   libstdc++.so <- the tree's bionic"
++  fi
+   if [ "$PRINT_ENV" = 1 ]; then
+     echo "export ACL_BIONIC_LINKER=$OUT/linker64"
+     echo "export ACL_BIONIC_SYSROOT=$SYS"

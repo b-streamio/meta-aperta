@@ -1,0 +1,85 @@
+runtime: org.apache.http.legacy is on the app's class path
+
+Android took the Apache HTTP client off the boot classpath (API 28) and gives
+it, as a jar of its own, to an app that names it in a <uses-library>.
+YouTube's classes implement its interfaces, and failed to load
+(NoClassDefFoundError). The runtime stages the tree's jar in fw/ when it is
+built, and a4l puts it on every app's class path (ACL_ART_SHARED_LIBS), as
+Android does for an app that targets an older API.
+
+Upstream-Status: Pending
+
+diff --git a/src/confine/confine.cpp b/src/confine/confine.cpp
+index 1a2238d..5978ecc 100644
+--- a/src/confine/confine.cpp
++++ b/src/confine/confine.cpp
+@@ -535,7 +535,7 @@ const std::vector<std::string_view>& path_variables() {
+       "ACL_BIONIC_LINKER",   "ACL_BIONIC_SYSROOT",    "ACL_BIONIC_STUB",
+       "ACL_BIONIC_APP_LIBS", "ACL_SPLIT_APKS",        "ACL_GRAPHICS_FONT",
+       "ACL_FONT_SERIF",      "ACL_FONT_MONO",         "ACL_WEBVIEW_APK",
+-      "ACL_SPLIT_RO",        "LD_LIBRARY_PATH"};
++      "ACL_SPLIT_RO",        "ACL_ART_SHARED_LIBS",   "LD_LIBRARY_PATH"};
+   return kVars;
+ }
+ 
+diff --git a/src/runtime/jvm_vm.cpp b/src/runtime/jvm_vm.cpp
+index c853fe5..84b2251 100644
+--- a/src/runtime/jvm_vm.cpp
++++ b/src/runtime/jvm_vm.cpp
+@@ -7680,6 +7680,19 @@ class ArtVm final : public JniVm {
+         hb != nullptr && *hb != '\0') {
+       cp.emplace_back(hb);
+     }
++    // The shared libraries an app may name (<uses-library>), ahead of it too.
++    if (const char* sl = std::getenv("ACL_ART_SHARED_LIBS");
++        sl != nullptr && *sl != '\0') {
++      std::string_view rest(sl);
++      while (!rest.empty()) {
++        const auto colon = rest.find(':');
++        if (colon != 0)
++          cp.emplace_back(rest.substr(0, colon));
++        if (colon == std::string_view::npos)
++          break;
++        rest.remove_prefix(colon + 1);
++      }
++    }
+     cp.insert(cp.end(), config_.classpath.begin(), config_.classpath.end());
+ 
+     std::vector<std::string> option_strings;
+diff --git a/src/runtime/runtime_dir.cpp b/src/runtime/runtime_dir.cpp
+index ffbcfe2..f0b2e84 100644
+--- a/src/runtime/runtime_dir.cpp
++++ b/src/runtime/runtime_dir.cpp
+@@ -113,6 +113,13 @@ bool runtime_dir_plan(const std::string& dir_in,
+   env.emplace_back("ACL_ART_BOOTCLASSPATH", bcp);
+   env.emplace_back("ACL_ART_NATIVE", "1");
+   env.emplace_back("ACL_ART_HOST_BOOTSTRAP", fw + "/hostboot.jar");
++  // The Apache HTTP client Android took off the boot classpath (API 28) and
++  // gives an app that names it in a <uses-library>, as it gives it every app
++  // that targets an older API. On every app's class path here: YouTube's own
++  // classes implement its interfaces.
++  if (is_file(fw + "/org.apache.http.legacy.jar"))
++    env.emplace_back("ACL_ART_SHARED_LIBS",
++                     fw + "/org.apache.http.legacy.jar");
+   env.emplace_back("ACL_ART_FRAMEWORK_RES", fw + "/framework-res.apk");
+   if (is_file(fw + "/Roboto-Regular.ttf"))
+     env.emplace_back("ACL_GRAPHICS_FONT", fw + "/Roboto-Regular.ttf");
+diff --git a/tools/stage-runtime.sh b/tools/stage-runtime.sh
+index d80a289..0a7a1f7 100755
+--- a/tools/stage-runtime.sh
++++ b/tools/stage-runtime.sh
+@@ -343,6 +343,14 @@ if [ -n "$MP" ]; then
+ else
+   echo "  NOTE: framework-mediaprovider is not built; apps that use MediaStore will fail"
+ fi
++# The Apache HTTP client Android gives an app that names it (<uses-library>), as a jar of its
++# own: a4l puts it on every app's class path (src/runtime/runtime_dir.cpp).
++HTTPLEGACY=$(first "$AOSP"/out/target/product/*/system/framework/org.apache.http.legacy.jar)
++if [ -n "$HTTPLEGACY" ]; then
++  cp "$HTTPLEGACY" "$R/fw/"
++else
++  echo "  NOTE: org.apache.http.legacy is not built; apps whose classes use it fail (m org.apache.http.legacy)"
++fi
+ cp "$FRES" "$R/fw/"
+ cp "$AOSP/external/roboto-fonts/Roboto-Regular.ttf" "$R/fw/"
+ echo "== fw/ a4l's dex jars, from ${A4L_REV:0:12}"

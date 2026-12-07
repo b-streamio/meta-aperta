@@ -1,0 +1,115 @@
+ime: the focused text view is the input method's, and shown again on request
+
+InputMethodManager shows the keyboard only for the text view it serves: the
+one focused in its current root view, which ViewRootImpl sets when a window
+gains focus (ImeFocusController). a4l gives its windows focus without it, and
+showSoftInput was ignored ("view ... is not served"): the keyboard came up
+for some fields and not others. The window a4l gives focus to is now the
+current root view, and the text view focused in it, after each focus change
+and before each tap, the served one: a tap on the field that has focus asks
+for the keyboard again, after the window lost focus to it. Starting input
+gets InputBindResult.NULL from the stub service, what binding no input
+method returns, and not the null InputMethodManager takes for a broken one.
+
+A keyboard closed from its own side tells the app nothing, and a4l took a
+show request after it for one already met. It now disables and enables the
+text input again, which the compositor takes as a new request.
+
+Upstream-Status: Pending
+
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index f999ac5..6a43c68 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -1775,6 +1775,11 @@ public final class HostBootstrap {
+                                     // app as they come, and apps iterate them unguarded.
+                                     if (r == null && method.getReturnType() == java.util.List.class)
+                                         return new java.util.ArrayList<Object>();
++                                    // Starting input binds no input method; InputMethodManager
++                                    // takes null for a broken service.
++                                    if (r == null && method.getReturnType()
++                                            == com.android.internal.inputmethod.InputBindResult.class)
++                                        return com.android.internal.inputmethod.InputBindResult.NULL;
+                                     return r;
+                                 });
+                         svcF.set(imm, wrapped);  // final field; setAccessible bypasses (as elsewhere)
+@@ -6093,6 +6098,44 @@ public final class HostBootstrap {
+         sFocusedDecor = decor;
+         if (old != null) setWindowFocus(old, false);
+         setWindowFocus(decor, true);
++        imeWindowFocus(decor);
++    }
++
++    // The window with focus is also the input method's: InputMethodManager serves the text view
++    // focused in its current root view, and shows the keyboard (showSoftInput) for that view only.
++    // ViewRootImpl makes a window the current one when it gains focus
++    // (ImeFocusController.onPreWindowFocus), which a4l's windows never do; the keyboard then
++    // showed for no view ("Ignoring showSoftInput() as view=... is not served"). Main thread.
++    private static void imeWindowFocus(android.view.View decor) {
++        final android.view.ViewTreeObserver vto = decor.getViewTreeObserver();
++        if (sImeWatched.add(decor) && vto.isAlive())
++            vto.addOnGlobalFocusChangeListener((oldFocus, newFocus) -> imeServe(decor, newFocus));
++        imeServe(decor, decor.findFocus());
++    }
++
++    // Decors whose focus changes are watched (weak: a closed window goes)
++    private static final java.util.Set<android.view.View> sImeWatched =
++            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
++
++    // Make `focused` the view InputMethodManager serves, in its window's root view: what
++    // ImeFocusController does when a view gains focus in the window that has it, and which
++    // a4l's windows, given focus another way, miss. Main thread.
++    private static void imeServe(android.view.View decor, android.view.View focused) {
++        if (decor != sFocusedDecor) return;
++        try {
++            final android.view.ViewRootImpl vri = decor.getViewRootImpl();
++            final android.view.inputmethod.InputMethodManager imm = decor.getContext()
++                    .getSystemService(android.view.inputmethod.InputMethodManager.class);
++            if (vri == null || imm == null) return;
++            final Object controller = vri.getImeFocusController();
++            if (controller == null) return;
++            setField(android.view.inputmethod.InputMethodManager.class, imm, "mCurRootView", vri);
++            if (focused == null || !focused.onCheckIsTextEditor()) return;
++            setField(controller.getClass(), controller, "mNextServedView", focused);
++            setField(controller.getClass(), controller, "mServedView", focused);
++        } catch (Throwable t) {
++            System.err.println("acl HostBootstrap: input method focus: " + t);
++        }
+     }
+ 
+     private static void setWindowFocus(android.view.View decor, boolean focused) {
+@@ -6120,6 +6163,15 @@ public final class HostBootstrap {
+     public static boolean routeOverlayTouch(android.view.MotionEvent me) {
+         final java.util.List<ShownOverlay> shown = sShownOverlays;
+         final int action = me.getActionMasked();
++        // A tap on the text view that has focus asks for the keyboard again (showSoftInput),
++        // with no focus change to make it the served view: it stopped being when the window
++        // lost focus, as it does while the keyboard is up. Serve it before the tap is
++        // delivered.
++        if (action == android.view.MotionEvent.ACTION_DOWN
++                || action == android.view.MotionEvent.ACTION_UP) {
++            final android.view.View decor = sFocusedDecor;
++            if (decor != null) imeServe(decor, decor.findFocus());
++        }
+         if (action != android.view.MotionEvent.ACTION_DOWN) {
+             if (!sTouchInOverlay) return false;
+             final android.view.View target = sTouchTarget;
+diff --git a/src/wm/dmabuf_presenter.cpp b/src/wm/dmabuf_presenter.cpp
+index 1e6be8a..aeae743 100644
+--- a/src/wm/dmabuf_presenter.cpp
++++ b/src/wm/dmabuf_presenter.cpp
+@@ -838,8 +838,13 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
+   // wl_proxy access). Activate() enables the text_input + commits (content
+   // type/surrounding text staged); Deactivate() disables it.
+   void set_ime_visible(bool visible) noexcept override {
+-    if (!ime_bound_ || ime_visible_ == visible)
++    if (!ime_bound_ || (!visible && !ime_visible_))
+       return;
++    // Shown again: the keyboard may have been closed from its own side (its
++    // hide key), which tells the app nothing. Disable and enable again, which
++    // the compositor takes as a new request for it.
++    if (visible && ime_visible_)
++      ti_.Deactivate();
+     ime_visible_ = visible;
+     if (visible) {
+       // zwp_text_input_v3: enable → (state) → commit. The facade's Activate()

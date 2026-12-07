@@ -1,0 +1,153 @@
+ndk: libvulkan.so without a driver
+
+An app library that links libvulkan.so (YouTube's libgoogle3.so) loads only if
+every Vulkan function it names is there: the bionic linker binds them all at
+dlopen. Without ACL_WEBVIEW_VULKAN a4l staged no libvulkan.so, and the
+library failed to load. It now stages one with every function of Android's
+libvulkan (libvulkan.map.txt of the tree), which answers as Android's loader
+does on a device without a Vulkan driver: vkCreateInstance fails with
+VK_ERROR_INCOMPATIBLE_DRIVER, and the app draws with GL.
+
+Upstream-Status: Pending
+
+diff --git a/src/ndk/bionic/acl_vulkan_none.c b/src/ndk/bionic/acl_vulkan_none.c
+new file mode 100644
+index 0000000..888941e
+--- /dev/null
++++ b/src/ndk/bionic/acl_vulkan_none.c
+@@ -0,0 +1,82 @@
++// SPDX-License-Identifier: Apache-2.0
++// Provenance: original a4l design. No GPL-3.0 sources.
++//
++// Staged as bionic libvulkan.so when a4l has no Vulkan forwarder for it
++// (acl_vulkan_fwd.c, staged with ACL_WEBVIEW_VULKAN). An app library that
++// links libvulkan.so (YouTube's libgoogle3.so) loads only if every Vulkan
++// function it names is there: the bionic linker binds them all at dlopen.
++// This library has them all, the list of Android's libvulkan
++// (frameworks/native/vulkan/libvulkan/libvulkan.map.txt, made into
++// acl_vulkan_none_syms.h when staged), and answers as Android's loader does
++// on a device without a Vulkan driver: no instance, so the app draws with GL.
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++#define VK_SUCCESS 0
++#define VK_ERROR_INITIALIZATION_FAILED (-3)
++#define VK_ERROR_INCOMPATIBLE_DRIVER (-9)
++#define VK_API_VERSION_1_0 (1u << 22)
++
++int vkCreateInstance(const void* info, const void* alloc, void** instance) {
++  (void)info;
++  (void)alloc;
++  if (instance != NULL)
++    *instance = NULL;
++  return VK_ERROR_INCOMPATIBLE_DRIVER;
++}
++
++int vkEnumerateInstanceExtensionProperties(const char* layer, uint32_t* count,
++                                           void* props) {
++  (void)layer;
++  (void)props;
++  if (count != NULL)
++    *count = 0;
++  return VK_SUCCESS;
++}
++
++int vkEnumerateInstanceLayerProperties(uint32_t* count, void* props) {
++  (void)props;
++  if (count != NULL)
++    *count = 0;
++  return VK_SUCCESS;
++}
++
++int vkEnumerateInstanceVersion(uint32_t* version) {
++  if (version != NULL)
++    *version = VK_API_VERSION_1_0;
++  return VK_SUCCESS;
++}
++
++// The functions that need no instance, as a loader gives them for a null one:
++// an app asks for vkCreateInstance this way and calls what it gets.
++void* vkGetInstanceProcAddr(void* instance, const char* name) {
++  (void)instance;
++  if (name == NULL)
++    return NULL;
++  if (strcmp(name, "vkCreateInstance") == 0)
++    return (void*)vkCreateInstance;
++  if (strcmp(name, "vkEnumerateInstanceExtensionProperties") == 0)
++    return (void*)vkEnumerateInstanceExtensionProperties;
++  if (strcmp(name, "vkEnumerateInstanceLayerProperties") == 0)
++    return (void*)vkEnumerateInstanceLayerProperties;
++  if (strcmp(name, "vkEnumerateInstanceVersion") == 0)
++    return (void*)vkEnumerateInstanceVersion;
++  if (strcmp(name, "vkGetInstanceProcAddr") == 0)
++    return (void*)vkGetInstanceProcAddr;
++  return NULL;
++}
++
++void* vkGetDeviceProcAddr(void* device, const char* name) {
++  (void)device;
++  (void)name;
++  return NULL;
++}
++
++// Every other function takes an instance or something made from one, which
++// no app gets here.
++__attribute__((visibility("hidden"))) int acl_vk_none(void) {
++  return VK_ERROR_INITIALIZATION_FAILED;
++}
++#define ACL_VK_NONE(name) int name(void) __attribute__((alias("acl_vk_none")));
++#include "acl_vulkan_none_syms.h"
+diff --git a/tools/stage-bionic-runtime.sh b/tools/stage-bionic-runtime.sh
+index 12aba88..c6b3629 100755
+--- a/tools/stage-bionic-runtime.sh
++++ b/tools/stage-bionic-runtime.sh
+@@ -42,6 +42,19 @@ say() { [ "$PRINT_ENV" = 1 ] || echo "$@"; }
+ CLANG="$AOSP/prebuilts/clang/host/linux-x86/clang-r450784d/bin/clang"
+ INT="$AOSP/out/soong/.intermediates"
+ 
++# libvulkan.so: a4l's forwarder to the host's Vulkan (acl_vulkan_fwd.c) in WebView Vulkan-functor
++# mode (ACL_WEBVIEW_VULKAN), else a library with no driver (acl_vulkan_none.c) for an app library
++# that links libvulkan.so (YouTube's libgoogle3.so), which loads only if every Vulkan function it
++# names is there. Their names are those Android's libvulkan has.
++VK_NONE_DIR="$(mktemp -d)"
++trap 'rm -rf "$VK_NONE_DIR"' EXIT
++sed -n 's/^[[:space:]]*\(vk[A-Za-z0-9]*\);.*/\1/p' \
++    "$AOSP/frameworks/native/vulkan/libvulkan/libvulkan.map.txt" |
++  grep -vxE 'vkCreateInstance|vkEnumerateInstance(ExtensionProperties|LayerProperties|Version)|vkGet(Instance|Device)ProcAddr' |
++  sed 's/.*/ACL_VK_NONE(&)/' > "$VK_NONE_DIR/acl_vulkan_none_syms.h"
++[ -s "$VK_NONE_DIR/acl_vulkan_none_syms.h" ] || { echo "MISSING: libvulkan.map.txt in \$AOSP" >&2; exit 1; }
++VK_NONE="libvulkan.so:acl_vulkan_none.c:-I$VK_NONE_DIR"
++
+ # ACL_BIONIC_ARCH=arm64: the runtime for an arm64 host, from the tree's linux_bionic_arm64
+ # outputs (bionic built for a Linux arm64 host; the tree has no Android arm64 target built).
+ # a4l's shim libraries are built for it too, and libstdc++ comes from an NDK as on x86-64.
+@@ -111,6 +124,8 @@ if [ "${ACL_BIONIC_ARCH:-x86_64}" = "arm64" ]; then
+          -I"$AOSP/out/soong/ndk/sysroot/usr/include")
+   A_CRTB_SO="$INT/bionic/libc/crtbegin_so/$V/crtbegin_so.o"
+   A_CRTE_SO="$INT/bionic/libc/crtend_so/$V/obj/bionic/libc/arch-common/bionic/crtend_so.o"
++  VK_SPEC="$VK_NONE"
++  [ -n "${ACL_WEBVIEW_VULKAN:-}" ] && VK_SPEC="libvulkan.so:acl_vulkan_fwd.c:$SYS/libEGL.so"
+   # soname : source : extra flags and libraries. Hidden visibility where x86_64 has it.
+   for spec in \
+       "libandroid.so:acl_libandroid.c:-fvisibility=hidden $HERE/../src/ndk/bionic/acl_native_activity.c $SYS/liblog.so $SYS/libdl.so" \
+@@ -118,7 +133,7 @@ if [ "${ACL_BIONIC_ARCH:-x86_64}" = "arm64" ]; then
+       "libGLESv2.so:acl_gles_fwd.c:$SYS/libEGL.so" \
+       "libGLESv3.so:acl_gles_fwd.c:$SYS/libEGL.so" \
+       "libGLESv1_CM.so:acl_gles_fwd.c:$SYS/libEGL.so" \
+-      ${ACL_WEBVIEW_VULKAN:+"libvulkan.so:acl_vulkan_fwd.c:$SYS/libEGL.so"} \
++      "$VK_SPEC" \
+       "libjnigraphics.so:acl_libjnigraphics.c:" \
+       "libmediandk.so:acl_libmediandk.c:$SYS/libandroid.so" \
+       "libaaudio.so:acl_libaaudio.c:$SYS/libandroid.so" \
+@@ -243,8 +258,8 @@ GLCRTE="$INT/bionic/libc/crtend_so/android_x86_64/obj/bionic/libc/arch-common/bi
+ # libEGL FIRST so it exists for the libGLESv2 link.
+ # libvulkan.so is the Vulkan analog of the GL forwarders (bionic->host-Mesa; DT_NEEDED libEGL for the
+ # shared acl_gl_pick_donor). Staged only in WebView Vulkan-functor mode (ACL_WEBVIEW_VULKAN) so the
+-# default GL/software path is unchanged; a4l's install wiring handles its absence gracefully.
+-VK_FWD=""
++# default GL/software path is unchanged; else the library with no driver (VK_NONE, above).
++VK_FWD="$VK_NONE"
+ [ -n "${ACL_WEBVIEW_VULKAN:-}" ] && VK_FWD="libvulkan.so:acl_vulkan_fwd.c:$SYS/libEGL.so"
+ # libGLESv3.so / libGLESv1_CM.so are the SAME generated forwarder as libGLESv2.so (its symbol table
+ # covers the GLES2/3 core; nothing a4l runs uses GLES1 fixed-function). A native GL lib that links

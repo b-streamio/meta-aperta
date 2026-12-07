@@ -1,0 +1,213 @@
+ndk: libandroid.so has the system font and trace counter calls
+
+YouTube's libgoogle3.so links the system font calls of API 29
+(ASystemFontIterator_*, AFontMatcher_*, AFont_*) and ATrace_setCounter, and
+failed to load without them. The fonts are those of /system/fonts; a font's
+weight and style come from its file name, and a match is the font nearest the
+style asked for.
+
+Upstream-Status: Pending
+
+diff --git a/src/ndk/bionic/acl_libandroid.c b/src/ndk/bionic/acl_libandroid.c
+index 23561dc..b6765b1 100644
+--- a/src/ndk/bionic/acl_libandroid.c
++++ b/src/ndk/bionic/acl_libandroid.c
+@@ -28,6 +28,7 @@
+ #include <errno.h>
+ #include <fcntl.h>  // fcntl F_ADD_SEALS / F_SEAL_* (ASharedMemory_setProt)
+ #include <pthread.h>
++#include <stdbool.h>
+ #include <stdint.h>
+ #include <stdlib.h>
+ #include <string.h>
+@@ -50,6 +51,7 @@
+ #include <android/log.h>
+ #include <jni.h>  // AHardwareBuffer_fromHardwareBuffer reads the Java HardwareBuffer's nativePtr
+ #include <netdb.h>  // getaddrinfo / struct addrinfo (android_getaddrinfofornetwork)
++#include <dirent.h>   // opendir (ASystemFontIterator)
+ #include <stdio.h>    // snprintf
+ #include <string.h>   // strlen
+ #include <sys/uio.h>  // writev
+@@ -1942,6 +1944,182 @@ ACL_EXPORT void ATrace_endSection(void) {}
+ ACL_EXPORT unsigned char ATrace_isEnabled(void) {
+   return 0;
+ }
++ACL_EXPORT void ATrace_beginAsyncSection(const char* name, int32_t cookie) {
++  (void)name;
++  (void)cookie;
++}
++ACL_EXPORT void ATrace_endAsyncSection(const char* name, int32_t cookie) {
++  (void)name;
++  (void)cookie;
++}
++ACL_EXPORT void ATrace_setCounter(const char* name, int64_t value) {
++  (void)name;
++  (void)value;
++}
++
++// ── System fonts (android/system_fonts.h, android/font.h,
++// android/font_matcher.h) ─ the font files of /system/fonts, which a4l gives
++// the app. No fonts.xml is read: a font's weight and style come from its file
++// name (Roboto-BoldItalic.ttf), and a match is the font nearest the style
++// asked for, whatever the family and text. YouTube's libgoogle3.so links
++// these, and its dlopen fails without them. ─────────────────────────────────
++#define ACL_FONT_DIR "/system/fonts"
++
++struct AFont {
++  char path[256];
++  uint16_t weight;
++  int italic;
++};
++typedef struct AFont AFont;
++
++struct ASystemFontIterator {
++  DIR* dir;
++};
++typedef struct ASystemFontIterator ASystemFontIterator;
++
++struct AFontMatcher {
++  uint16_t weight;
++  int italic;
++};
++typedef struct AFontMatcher AFontMatcher;
++
++static int acl_font_file(const char* name) {
++  const char* dot = strrchr(name, '.');
++  return dot != NULL && (strcmp(dot, ".ttf") == 0 || strcmp(dot, ".otf") == 0 ||
++                         strcmp(dot, ".ttc") == 0);
++}
++
++static AFont* acl_font_new(const char* name) {
++  static const struct {
++    const char* word;
++    uint16_t weight;
++  } weights[] = {{"Thin", 100}, {"ExtraLight", 200}, {"Light", 300},
++                 {"Medium", 500}, {"SemiBold", 600}, {"ExtraBold", 800},
++                 {"Bold", 700},  {"Black", 900}};
++  AFont* f = calloc(1, sizeof(*f));
++  if (f == NULL)
++    return NULL;
++  snprintf(f->path, sizeof(f->path), "%s/%s", ACL_FONT_DIR, name);
++  f->weight = 400;
++  for (size_t i = 0; i < sizeof(weights) / sizeof(weights[0]); i++) {
++    if (strstr(name, weights[i].word) != NULL) {
++      f->weight = weights[i].weight;
++      break;
++    }
++  }
++  f->italic = strstr(name, "Italic") != NULL;
++  return f;
++}
++
++ACL_EXPORT ASystemFontIterator* ASystemFontIterator_open(void) {
++  ASystemFontIterator* it = calloc(1, sizeof(*it));
++  if (it != NULL)
++    it->dir = opendir(ACL_FONT_DIR);
++  return it;
++}
++ACL_EXPORT void ASystemFontIterator_close(ASystemFontIterator* it) {
++  if (it == NULL)
++    return;
++  if (it->dir != NULL)
++    closedir(it->dir);
++  free(it);
++}
++ACL_EXPORT AFont* ASystemFontIterator_next(ASystemFontIterator* it) {
++  if (it == NULL || it->dir == NULL)
++    return NULL;
++  for (struct dirent* e; (e = readdir(it->dir)) != NULL;) {
++    if (acl_font_file(e->d_name))
++      return acl_font_new(e->d_name);
++  }
++  return NULL;
++}
++
++ACL_EXPORT void AFont_close(AFont* f) {
++  free(f);
++}
++ACL_EXPORT const char* AFont_getFontFilePath(const AFont* f) {
++  return f->path;
++}
++ACL_EXPORT uint16_t AFont_getWeight(const AFont* f) {
++  return f->weight;
++}
++ACL_EXPORT bool AFont_isItalic(const AFont* f) {
++  return f->italic;
++}
++ACL_EXPORT const char* AFont_getLocale(const AFont* f) {
++  (void)f;
++  return NULL;
++}
++ACL_EXPORT size_t AFont_getCollectionIndex(const AFont* f) {
++  (void)f;
++  return 0;
++}
++ACL_EXPORT size_t AFont_getAxisCount(const AFont* f) {
++  (void)f;
++  return 0;
++}
++ACL_EXPORT uint32_t AFont_getAxisTag(const AFont* f, uint32_t axisIndex) {
++  (void)f;
++  (void)axisIndex;
++  return 0;
++}
++ACL_EXPORT float AFont_getAxisValue(const AFont* f, uint32_t axisIndex) {
++  (void)f;
++  (void)axisIndex;
++  return 0;
++}
++
++ACL_EXPORT AFontMatcher* AFontMatcher_create(void) {
++  AFontMatcher* m = calloc(1, sizeof(*m));
++  if (m != NULL)
++    m->weight = 400;
++  return m;
++}
++ACL_EXPORT void AFontMatcher_destroy(AFontMatcher* m) {
++  free(m);
++}
++ACL_EXPORT void AFontMatcher_setStyle(AFontMatcher* m, uint16_t weight,
++                                      bool italic) {
++  m->weight = weight;
++  m->italic = italic;
++}
++ACL_EXPORT void AFontMatcher_setLocales(AFontMatcher* m,
++                                        const char* languageTags) {
++  (void)m;
++  (void)languageTags;
++}
++ACL_EXPORT void AFontMatcher_setFamilyVariant(AFontMatcher* m,
++                                              uint32_t familyVariant) {
++  (void)m;
++  (void)familyVariant;
++}
++// The whole text in the one font: *runLengthOut is the length given.
++ACL_EXPORT AFont* AFontMatcher_match(const AFontMatcher* m,
++                                     const char* familyName,
++                                     const uint16_t* text,
++                                     uint32_t textLength,
++                                     uint32_t* runLengthOut) {
++  (void)familyName;
++  (void)text;
++  if (runLengthOut != NULL)
++    *runLengthOut = textLength;
++  AFont* best = NULL;
++  int best_score = 0;
++  ASystemFontIterator* it = ASystemFontIterator_open();
++  for (AFont* f; (f = ASystemFontIterator_next(it)) != NULL;) {
++    int score = abs((int)f->weight - (int)m->weight) +
++                (f->italic != m->italic ? 1000 : 0);
++    if (best == NULL || score < best_score) {
++      AFont_close(best);
++      best = f;
++      best_score = score;
++    } else {
++      AFont_close(f);
++    }
++  }
++  ASystemFontIterator_close(it);
++  return best;
++}
+ 
+ // ── ASensor NDK (android/sensor.h) ─ a4l exposes sensors via the Java
+ // SensorManager, not this C API, so the NDK path reports "no sensors":

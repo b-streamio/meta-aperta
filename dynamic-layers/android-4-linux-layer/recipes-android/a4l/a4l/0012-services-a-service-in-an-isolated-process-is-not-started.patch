@@ -1,0 +1,54 @@
+services: a service in an isolated process is not started
+
+a4l runs an app's services in the app's own process. One the manifest runs
+in an isolated process (android:isolatedProcess) is not isolated there:
+Telegram's widget engine installs a seccomp filter in its process, which in
+the app's made thread creation fail and its GL thread abort. Such a service
+is not started now, and binding it fails, as when Android cannot start it.
+
+Upstream-Status: Pending
+
+diff --git a/framework/acl_host/org/acl/internal/AppServices.java b/framework/acl_host/org/acl/internal/AppServices.java
+index 3e15110..57a3372 100644
+--- a/framework/acl_host/org/acl/internal/AppServices.java
++++ b/framework/acl_host/org/acl/internal/AppServices.java
+@@ -229,6 +229,14 @@ final class AppServices {
+         synchronized (AppServices.class) {
+             if (r.service != null) return true;
+             if (r.failed) return false;
++            if (HostBootstrap.sIsolatedServices.contains(r.name)) {
++                // Not started: in the app's process it would not be isolated (see
++                // HostBootstrap.sIsolatedServices). Binding it fails, as when Android cannot.
++                android.util.Log.w(TAG, "services: " + r.name
++                        + " runs in an isolated process, which a4l has not: not started");
++                r.failed = true;
++                return false;
++            }
+         }
+         Service s;
+         try {
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index 6a43c68..271fd26 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -2694,6 +2694,11 @@ public final class HostBootstrap {
+ 
+     // The app's declared services, fully-qualified class name -> its intent-filter actions, from
+     // the manifest (installContentProviders). AppServices runs only these.
++    // The services the manifest runs in an isolated process (android:isolatedProcess): a4l has
++    // only the app's own process, and in it such a service is not isolated. Telegram's widget
++    // engine installs a seccomp filter in its process, and in the app's it broke the app.
++    static final java.util.Set<String> sIsolatedServices =
++            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+     static final java.util.Map<String, java.util.List<String>> sServiceActions =
+             java.util.Collections.synchronizedMap(
+                     new java.util.LinkedHashMap<String, java.util.List<String>>());
+@@ -4177,6 +4182,8 @@ public final class HostBootstrap {
+                             curSvc = name;
+                             curSvcMeta = new android.os.Bundle();
+                             sServiceActions.put(name, new java.util.ArrayList<String>());
++                            if (xml.getAttributeBooleanValue(NS, "isolatedProcess", false))
++                                sIsolatedServices.add(name);
+                             curDecl = declare(xml, NS, name, true);
+                         }
+                     } else if ("receiver".equals(tag)) {

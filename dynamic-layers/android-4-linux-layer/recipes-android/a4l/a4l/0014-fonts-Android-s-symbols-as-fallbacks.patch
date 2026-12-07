@@ -1,0 +1,29 @@
+fonts: Android's symbols as fallbacks
+
+fonts-min.xml named only Roboto, Noto Serif and Droid Sans Mono, and a
+character none of them has drew as a box: the star of a rating, arrows,
+shapes, which apps draw as text. Android's symbol fonts (NotoSansSymbols,
+subsetted) are now its fallbacks, unnamed families as in Android's
+fonts.xml. The runtime stages them when the tree has built them.
+
+Upstream-Status: Pending
+
+diff --git a/tools/aosp/fonts-min.xml b/tools/aosp/fonts-min.xml
+index cb7f8e8..677b745 100644
+--- a/tools/aosp/fonts-min.xml
++++ b/tools/aosp/fonts-min.xml
+@@ -26,6 +26,14 @@
+   <family name="monospace">
+     <font weight="400" style="normal">DroidSansMono.ttf</font>
+   </family>
++  <!-- Fallbacks, for a character the faces above lack: Android's symbols (the rating star,
++       arrows, shapes and the like), which apps draw as text. Unnamed, as Android's are. -->
++  <family>
++    <font weight="400" style="normal">NotoSansSymbols-Regular-Subsetted.ttf</font>
++  </family>
++  <family>
++    <font weight="400" style="normal">NotoSansSymbols-Regular-Subsetted2.ttf</font>
++  </family>
+   <alias name="sans-serif-medium" to="sans-serif" weight="500" />
+   <alias name="sans-serif-condensed" to="sans-serif" />
+   <alias name="arial" to="sans-serif" />
