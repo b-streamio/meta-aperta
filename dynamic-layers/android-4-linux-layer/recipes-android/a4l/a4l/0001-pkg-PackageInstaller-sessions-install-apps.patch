@@ -12,7 +12,7 @@ Upstream-Status: Pending
 
 diff --git a/framework/acl_host/org/acl/internal/AppInstaller.java b/framework/acl_host/org/acl/internal/AppInstaller.java
 new file mode 100644
-index 0000000..60f612f
+index 0000000..4d02914
 --- /dev/null
 +++ b/framework/acl_host/org/acl/internal/AppInstaller.java
 @@ -0,0 +1,551 @@
@@ -622,10 +622,10 @@ index 8b07aa9..fa8cb35 100644
          System.out.println("DESKTOP: FAIL " + why);
          return 1;
 diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
-index c087692..73afd74 100644
+index 9746477..78b3bbe 100644
 --- a/framework/acl_host/org/acl/internal/HostBootstrap.java
 +++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
-@@ -1276,6 +1276,7 @@ public final class HostBootstrap {
+@@ -1278,6 +1278,7 @@ public final class HostBootstrap {
          @Override public void startActivity(android.content.Intent intent) { startActivity(intent, null); }
          @Override public void startActivity(android.content.Intent intent, android.os.Bundle options) {
              if (intent == null) return;
@@ -633,7 +633,7 @@ index c087692..73afd74 100644
              final android.content.ComponentName own = intent.getComponent();
              if (own != null && getPackageName() != null
                      && getPackageName().equals(own.getPackageName())) {
-@@ -1631,6 +1632,22 @@ public final class HostBootstrap {
+@@ -1633,6 +1634,22 @@ public final class HostBootstrap {
                      return null;
                  }
              }
@@ -656,7 +656,7 @@ index c087692..73afd74 100644
              if ("download".equals(name)) {
                  // android.app.DownloadManager. a4l has no download service/provider, but apps do
                  // getSystemService(DOWNLOAD_SERVICE) then a Kotlin/DownloadManager cast — a null NPEs and
-@@ -2113,6 +2130,11 @@ public final class HostBootstrap {
+@@ -2115,6 +2132,11 @@ public final class HostBootstrap {
              // (half-built engine -> the raster thread then crashes). a4l backs "window" (a real
              // WindowManagerImpl, line ~735), so map the class too.
              if (serviceClass == android.view.WindowManager.class) return "window";
@@ -668,7 +668,7 @@ index c087692..73afd74 100644
              return null;
          }
  
-@@ -2143,7 +2165,28 @@ public final class HostBootstrap {
+@@ -2145,7 +2167,28 @@ public final class HostBootstrap {
          // Fan `intent` out to every registered receiver whose filter carries its action. Callers
          // deliver on the main thread (HostBootstrap.deliverBroadcast).
          void deliverBroadcast(android.content.Intent intent) {
@@ -698,7 +698,7 @@ index c087692..73afd74 100644
              final String action = intent.getAction();
              final java.util.List<android.content.BroadcastReceiver> targets = receiversFor(action);
              android.util.Log.i("acl.broadcast", "deliver " + action + " -> " + targets.size()
-@@ -3109,7 +3152,10 @@ public final class HostBootstrap {
+@@ -3111,7 +3154,10 @@ public final class HostBootstrap {
          // The app's own launch intent, as a launcher would start it. A media app builds its
          // notification's content intent from this, and PendingIntent.getActivity throws on null.
          @Override public android.content.Intent getLaunchIntentForPackage(String packageName) {
@@ -710,7 +710,7 @@ index c087692..73afd74 100644
              final String cls = launcherActivityName();
              if (cls == null) return null;
              return new android.content.Intent(android.content.Intent.ACTION_MAIN)
-@@ -3250,6 +3296,8 @@ public final class HostBootstrap {
+@@ -3252,6 +3298,8 @@ public final class HostBootstrap {
              if (p != null && p.equals(pkg)) return signed(ownPackageInfo(), flags);
              // The vendored WebView package (chromium queries it during provider init).
              if (sWebViewPackageInfo != null && "com.android.webview".equals(p)) return sWebViewPackageInfo;
@@ -719,7 +719,7 @@ index c087692..73afd74 100644
              throw new android.content.pm.PackageManager.NameNotFoundException(p);
          }
          // StubPackageManager returns null, and callers do getApplicationLabel(...).toString(): Urban
-@@ -3405,14 +3453,8 @@ public final class HostBootstrap {
+@@ -3407,14 +3455,8 @@ public final class HostBootstrap {
                  Class<?> ipiCls = Class.forName("android.content.pm.IPackageInstaller");
                  final Object emptySlice = Class.forName("android.content.pm.ParceledListSlice")
                          .getMethod("emptyList").invoke(null);
@@ -736,7 +736,7 @@ index c087692..73afd74 100644
                  pkgInstaller = android.content.pm.PackageInstaller.class
                          .getConstructor(ipiCls, String.class, String.class, int.class)
                          .newInstance(ipi, pkg, null, 0);
-@@ -3421,6 +3463,26 @@ public final class HostBootstrap {
+@@ -3423,6 +3465,26 @@ public final class HostBootstrap {
              }
              return pkgInstaller;
          }
@@ -763,7 +763,7 @@ index c087692..73afd74 100644
          // Kotlin callers dereference this with a non-null assertion, so a null (the stub default)
          // crashes them. a4l advertises no optional hardware features; return an empty array rather
          // than null (hasSystemFeature() answers individual queries).
-@@ -3673,6 +3735,8 @@ public final class HostBootstrap {
+@@ -3675,6 +3737,8 @@ public final class HostBootstrap {
                  } catch (Throwable ignored) {
                  }
              }
@@ -772,7 +772,7 @@ index c087692..73afd74 100644
              android.content.pm.ApplicationInfo ai = new android.content.pm.ApplicationInfo();
              ai.packageName = p;
              ai.processName = p;
-@@ -5672,6 +5736,10 @@ public final class HostBootstrap {
+@@ -5674,6 +5738,10 @@ public final class HostBootstrap {
              }
              sPendingCallerToken = callerToken;
              sPendingRequestCode = requestCode;
@@ -783,7 +783,7 @@ index c087692..73afd74 100644
              if (routeInternal(intent)) return null;  // internal transition handled
              // The Files app, asked to open a documents provider of the app's own: a4l's. Made
              // whether or not it can be shown yet (before the app's first frame it cannot);
-@@ -8002,7 +8070,7 @@ public final class HostBootstrap {
+@@ -8004,7 +8072,7 @@ public final class HostBootstrap {
          catch (Throwable t) { return null; }
      }
  

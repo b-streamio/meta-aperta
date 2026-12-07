@@ -7,10 +7,10 @@ done.
 Upstream-Status: Pending
 
 diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
-index 35ac756..8b44900 100644
+index 71fc7ea..f999ac5 100644
 --- a/framework/acl_host/org/acl/internal/HostBootstrap.java
 +++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
-@@ -3465,6 +3465,16 @@ public final class HostBootstrap {
+@@ -3467,6 +3467,16 @@ public final class HostBootstrap {
          }
          // An app store installs through getPackageInstaller (AppInstaller), without asking.
          @Override public boolean canRequestPackageInstalls() { return true; }
