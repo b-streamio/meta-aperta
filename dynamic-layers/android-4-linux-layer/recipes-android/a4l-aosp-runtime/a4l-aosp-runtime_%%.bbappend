@@ -12,9 +12,10 @@ SRC_URI += " \
 "
 RDEPENDS:${PN} += "util-linux-flock bubblewrap coreutils"
 
-# The app stores, which write the apps (Aurora), by package name: each app
-# runs in a sandbox of its own (a4l-sandbox), and only these write the others
-APERTA_A4L_INSTALLERS ?= "com.aurora.store"
+# The app stores, which write the apps (F-Droid), by package name: each app
+# runs in a sandbox of its own (a4l-sandbox), and only these write the others.
+# With apk-aurora-store, add com.aurora.store.
+APERTA_A4L_INSTALLERS ?= "org.fdroid.fdroid"
 
 do_install:append() {
     install -D -m 0755 ${UNPACKDIR}/a4l-sandbox ${D}${bindir}/a4l-sandbox

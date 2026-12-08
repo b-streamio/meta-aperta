@@ -104,9 +104,19 @@ KIOSK_APP=a4l-run /path/app.apk --present         # car, TV with APERTA_KIOSK_AP
 Android apps can also be packages of the image: a recipe that inherits
 `apk-package` (`classes-recipe/`) fetches the APK with its checksum and
 installs it under `APERTA_APK_DIR` (`/usr/share/a4l/apps/<package>/`) with a
-desktop entry and its icon, so the shell lists it. Aurora Store
-(`apk-aurora-store`, from auroraoss.com) comes with Android support, as the
-app store; add others with `IMAGE_INSTALL:append = " apk-<app>"`.
+desktop entry and its icon, so the shell lists it; add one with
+`IMAGE_INSTALL:append = " apk-<app>"`.
+
+The F-Droid client comes with Android support, as the app store, with free
+and open source apps that need no Google Play services
+(`packagegroup-aperta-fdroid-apps`, `recipes-apps/fdroid/`): NewPipe
+(YouTube), Privacy Browser, Organic Maps,
+Librera, Material Files, VLC and Element. Each is the APK f-droid.org built
+and signed, pinned by version and checksum, so the client updates it.
+`fdroid-app.inc` makes a recipe of another app from F-Droid's
+`index-v2.json`. Aurora Store (`apk-aurora-store`, a client of Google Play)
+is not in the image: add it, and `com.aurora.store` to
+`APERTA_A4L_INSTALLERS`, for it to install apps.
 
 `a4l-aot` compiles the apps ahead of time on the device with the runtime's
 dex2oat (`a4l-aosp-runtime-dex2oat`), as Android does when it installs one:
@@ -172,8 +182,3 @@ Per-device work that is not a package: kernel + DTB, ALSA UCM profiles, modem
 firmware (rmtfs/tqftpserv/pd-mapper for Qualcomm), projector keystone/
 autofocus/HDMI-CEC, and vehicle CAN/GNSS wiring. These belong in your BSP
 layer.
-
-## License
-
-Layer metadata: MIT (see COPYING.MIT). Each recipe carries its upstream's
-license.
