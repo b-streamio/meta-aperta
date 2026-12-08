@@ -1,0 +1,85 @@
+From 13a5ae644d74c21c73f75565df9ca6a588b82400 Mon Sep 17 00:00:00 2001
+From: Anis Chali <chalianis1@gmail.com>
+Date: Tue, 8 Dec 2026 11:53:16 +0100
+Subject: [PATCH 27/27] role: RoleManager, the sandbox's app holds every role
+
+An SMS or dialer app looks the role up before it starts: the class is
+in the permission apex, absent from the boot classpath.
+
+Upstream-Status: Pending
+---
+ .../android/app/role/RoleManager.java         | 37 +++++++++++++++++++
+ .../org/acl/internal/HostBootstrap.java       |  9 +++++
+ 2 files changed, 46 insertions(+)
+ create mode 100644 framework/acl_host/android/app/role/RoleManager.java
+
+diff --git a/framework/acl_host/android/app/role/RoleManager.java b/framework/acl_host/android/app/role/RoleManager.java
+new file mode 100644
+index 0000000..a46a56e
+--- /dev/null
++++ b/framework/acl_host/android/app/role/RoleManager.java
+@@ -0,0 +1,37 @@
++// SPDX-License-Identifier: Apache-2.0
++// Provenance: android.app.role.RoleManager public surface (Android SDK docs). It lives in the
++// permission apex, absent from a4l's boot classpath. No GPL-3.0 sources.
++package android.app.role;
++
++import android.content.Intent;
++import java.util.Collections;
++import java.util.List;
++
++/**
++ * Shim of {@link android.app.role.RoleManager}, returned by a4l's Context.getSystemService("role").
++ * a4l runs one app per sandbox: that app holds every role it asks about (an SMS or dialer app
++ * then starts instead of asking to become the default one).
++ */
++public final class RoleManager {
++    public static final String ROLE_ASSISTANT = "android.app.role.ASSISTANT";
++    public static final String ROLE_BROWSER = "android.app.role.BROWSER";
++    public static final String ROLE_DIALER = "android.app.role.DIALER";
++    public static final String ROLE_SMS = "android.app.role.SMS";
++    public static final String ROLE_EMERGENCY = "android.app.role.EMERGENCY";
++    public static final String ROLE_HOME = "android.app.role.HOME";
++    public static final String ROLE_CALL_REDIRECTION = "android.app.role.CALL_REDIRECTION";
++    public static final String ROLE_CALL_SCREENING = "android.app.role.CALL_SCREENING";
++    public static final String ACTION_REQUEST_ROLE = "android.app.role.action.REQUEST_ROLE";
++    public static final String EXTRA_REQUEST_ROLE_NAME = "android.app.role.extra.REQUEST_ROLE_NAME";
++
++    public RoleManager() {}
++
++    public boolean isRoleAvailable(String roleName) { return true; }
++    public boolean isRoleHeld(String roleName) { return true; }
++
++    public Intent createRequestRoleIntent(String roleName) {
++        return new Intent(ACTION_REQUEST_ROLE).putExtra(EXTRA_REQUEST_ROLE_NAME, roleName);
++    }
++
++    public List<String> getRoleHolders(String roleName) { return Collections.emptyList(); }
++}
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index 7901a4a..f80b3e9 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -1634,6 +1634,14 @@ public final class HostBootstrap {
+                     return null;
+                 }
+             }
++            if ("role".equals(name)) {
++                // a4l's android.app.role.RoleManager (boot classpath), reflective as netstats
++                try {
++                    return Class.forName("android.app.role.RoleManager").getConstructor().newInstance();
++                } catch (Throwable t) {
++                    return null;
++                }
++            }
+             if ("domain_verification".equals(name)) {
+                 // a4l verifies no domains: the manager answers that no link is the app's
+                 // (getDomainVerificationUserState gives null).
+@@ -2094,6 +2102,7 @@ public final class HostBootstrap {
+             if ("android.net.wifi.WifiManager".equals(serviceClass.getName())) return "wifi";
+             if ("android.net.nsd.NsdManager".equals(serviceClass.getName())) return "servicediscovery";
+             if ("android.app.usage.NetworkStatsManager".equals(serviceClass.getName())) return "netstats";
++            if ("android.app.role.RoleManager".equals(serviceClass.getName())) return "role";
+             if ("android.os.Vibrator".equals(serviceClass.getName())) return "vibrator";
+             if ("android.os.VibratorManager".equals(serviceClass.getName())) return "vibrator_manager";
+             if ("android.bluetooth.BluetoothManager".equals(serviceClass.getName())) return "bluetooth";

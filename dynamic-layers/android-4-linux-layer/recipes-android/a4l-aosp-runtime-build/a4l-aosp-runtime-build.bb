@@ -51,6 +51,7 @@ SRC_URI = " \
     file://0024-location-the-GeoClue-proxy-is-freed-before-its-connection.patch \
     file://0025-ime-a-burst-of-show-requests-shows-the-keyboard-once.patch \
     file://0026-graphics-Bitmap.sameAs-compares-the-size-config-and-pixels.patch \
+    file://0027-role-RoleManager-the-sandbox-s-app-holds-every-role.patch \
     file://soong-go-memory.patch;apply=no;subdir=aosp-patches/build/soong \
 "
 SRCREV_a4l = "${A4L_SRCREV}"
