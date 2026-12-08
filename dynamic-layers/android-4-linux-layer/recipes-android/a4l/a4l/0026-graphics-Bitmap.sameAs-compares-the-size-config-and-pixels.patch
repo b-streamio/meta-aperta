@@ -1,0 +1,45 @@
+From e894cf921b0a7013543bc5ab4da940d14ac657e0 Mon Sep 17 00:00:00 2001
+From: Anis Chali <chalianis1@gmail.com>
+Date: Tue, 8 Dec 2026 11:53:16 +0100
+Subject: [PATCH 26/27] graphics: Bitmap.sameAs compares the size, config and
+ pixels
+
+A media session compares its artwork with it: without the native, the
+exception stops the player before its play queue is set up.
+
+Upstream-Status: Pending
+---
+ tools/aosp/graphics_jni/graphics_jni.cpp | 13 +++++++++++++
+ 1 file changed, 13 insertions(+)
+
+diff --git a/tools/aosp/graphics_jni/graphics_jni.cpp b/tools/aosp/graphics_jni/graphics_jni.cpp
+index 23507ea..6d921ec 100644
+--- a/tools/aosp/graphics_jni/graphics_jni.cpp
++++ b/tools/aosp/graphics_jni/graphics_jni.cpp
+@@ -1295,6 +1295,18 @@ void Bitmap_nativeErase(JNIEnv*, jclass, jlong ptr, jint color) {
+     w->bitmap.eraseColor(static_cast<SkColor>(color));
+ }
+ 
++// Bitmap.sameAs: same size, config and pixels (the media session compares
++// its artwork with it)
++jboolean Bitmap_nativeSameAs(JNIEnv*, jclass, jlong a, jlong b) {
++  const SkBitmap& x = reinterpret_cast<AclBitmap*>(a)->bitmap;
++  const SkBitmap& y = reinterpret_cast<AclBitmap*>(b)->bitmap;
++  if (x.info() != y.info()) return JNI_FALSE;
++  const size_t row = x.info().minRowBytes();
++  for (int r = 0; r < x.height(); ++r)
++    if (memcmp(x.getAddr(0, r), y.getAddr(0, r), row) != 0) return JNI_FALSE;
++  return JNI_TRUE;
++}
++
+ // Bitmap.copy(Config, isMutable) -> nativeCopy: allocate a new SkBitmap in the
+ // requested Config and convert-copy the source pixels into it. Skia's
+ // readPixels does the color-type / alpha / color- space conversion (e.g.
+@@ -7820,6 +7832,7 @@ const JNINativeMethod kBitmap[] = {
+     {"nativeSetHasAlpha", "(JZZ)V",
+      reinterpret_cast<void*>(Bitmap_nativeSetHasAlpha)},
+     {"nativeErase", "(JI)V", reinterpret_cast<void*>(Bitmap_nativeErase)},
++    {"nativeSameAs", "(JJ)Z", reinterpret_cast<void*>(Bitmap_nativeSameAs)},
+     {"nativeCopy", "(JIZ)Landroid/graphics/Bitmap;",
+      reinterpret_cast<void*>(Bitmap_nativeCopy)},
+     {"nativeExtractAlpha", "(JJ[I)Landroid/graphics/Bitmap;",
