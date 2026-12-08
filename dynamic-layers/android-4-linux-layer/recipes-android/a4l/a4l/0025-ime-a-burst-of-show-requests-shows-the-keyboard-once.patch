@@ -1,0 +1,50 @@
+ime: a burst of show requests shows the keyboard once
+
+A Compose text field asks for the keyboard on each recomposition. Each
+request after the first disabled and enabled text-input again, which
+restarted the keyboard's unfold, and it never showed (phosh). A request
+within 500 ms of the last one is now taken as the same one.
+
+Upstream-Status: Pending
+
+diff --git a/src/wm/dmabuf_presenter.cpp b/src/wm/dmabuf_presenter.cpp
+index f44b33f..c8a49ff 100644
+--- a/src/wm/dmabuf_presenter.cpp
++++ b/src/wm/dmabuf_presenter.cpp
+@@ -27,6 +27,7 @@
+ #include <array>
+ #include <atomic>
+ #include <cerrno>
++#include <chrono>
+ #include <cmath>
+ #include <cstdint>
+ #include <cstdlib>  // getenv/strtoul (ACL_WL_SHELL shell selection)
+@@ -844,9 +845,18 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
+       return;
+     // Shown again: the keyboard may have been closed from its own side (its
+     // hide key), which tells the app nothing. Disable and enable again, which
+-    // the compositor takes as a new request for it.
+-    if (visible && ime_visible_)
++    // the compositor takes as a new request for it; not within a burst of
++    // requests (a Compose text field asks on each recomposition), where every
++    // pair restarted the keyboard's unfold and it never showed.
++    const auto now = std::chrono::steady_clock::now();
++    const auto last = ime_requested_;
++    if (visible)
++      ime_requested_ = now;
++    if (visible && ime_visible_) {
++      if (now - last < std::chrono::milliseconds(500))
++        return;
+       ti_.Deactivate();
++    }
+     ime_visible_ = visible;
+     if (visible) {
+       // zwp_text_input_v3: enable → (state) → commit. The facade's Activate()
+@@ -2657,6 +2667,7 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
+   TouchPointer finger_;  // the finger that is the pointer, if one is
+   bool want_ime_ = false, ime_bound_ = false, ime_visible_ = false,
+        ime_entered_ = false;
++  std::chrono::steady_clock::time_point ime_requested_{};  // the last show
+   int w_ = 0, h_ = 0;  // in buffer pixels, the app's
+   // The scale the window is drawn at, in 120ths (display_scale()): buffer
+   // pixels for each unit of the surface's own coordinates. The compositor is

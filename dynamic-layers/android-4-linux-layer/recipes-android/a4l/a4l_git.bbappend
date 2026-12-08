@@ -53,6 +53,7 @@ SRC_URI += " \
     file://0022-providers-a-provider-of-the-app-s-package-has-the-Application.patch \
     file://0023-ndk-natives-by-name-are-bound-when-a-method-s-types-are-not-there.patch \
     file://0024-location-the-GeoClue-proxy-is-freed-before-its-connection.patch \
+    file://0025-ime-a-burst-of-show-requests-shows-the-keyboard-once.patch \
 "
 
 # The bionic layout header, from the runtime builder
