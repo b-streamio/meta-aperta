@@ -54,6 +54,8 @@ set +u; source build/envsetup.sh && lunch aosp_x86_64-eng
 # the x86 build needs the tree without the glibc arm64 host target of an
 # earlier aarch64 run (a4l tools/aosp/glibc-arm64/README.md); no-op otherwise
 $A4L/tools/aosp/glibc-arm64/apply.sh --revert $AOSP
+# the changed files get back their times in this state, or ninja rebuilds most of the tree
+/tools/mtimes.sh $A4L $AOSP plain
 BOOT_JARS="framework-minus-apex framework-graphics ext telephony-common voip-common ims-common"
 # the fonts of a4l's tools/aosp/fonts-min.xml, which staging takes from the
 # product's system/fonts
@@ -72,6 +74,8 @@ else
     # leave the tree as an x86 build expects it, a failed run too
     trap '$A4L/tools/aosp/glibc-arm64/apply.sh --revert $AOSP' EXIT
     $A4L/tools/aosp/glibc-arm64/apply.sh
+    # as for the plain tree: the times of the files in the arm64 state
+    /tools/mtimes.sh $A4L $AOSP arm64
     I=out/soong/.intermediates G=linux_glibc_arm64
     HOST_CROSS_OS=linux_glibc HOST_CROSS_ARCH=arm64 ALLOW_MISSING_DEPENDENCIES=true \
     m -j"$JOBS" --skip-soong-tests --soong-only \
