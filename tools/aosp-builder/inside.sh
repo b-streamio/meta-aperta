@@ -14,6 +14,9 @@ set -euo pipefail
 AOSP=/work/aosp RUNTIME_OUT=/work/out A4L=/a4l
 # a4l's Java sources are UTF-8: javac reads them as US-ASCII without a locale
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
+# the framework's API lint (metalava) checks the API's shape, nothing the
+# runtime needs: about 25 minutes of each build
+export WITHOUT_CHECK_API=true
 
 # Each git config is set only in the container's own home directory.
 git config --global user.name aperta-builder
