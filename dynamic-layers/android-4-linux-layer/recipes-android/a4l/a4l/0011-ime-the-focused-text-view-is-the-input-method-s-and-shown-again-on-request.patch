@@ -95,7 +95,7 @@ index f999ac5..6a43c68 100644
              if (!sTouchInOverlay) return false;
              final android.view.View target = sTouchTarget;
 diff --git a/src/wm/dmabuf_presenter.cpp b/src/wm/dmabuf_presenter.cpp
-index 1e6be8a..aeae743 100644
+index f88c0e0..a0977bb 100644
 --- a/src/wm/dmabuf_presenter.cpp
 +++ b/src/wm/dmabuf_presenter.cpp
 @@ -838,8 +838,13 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {

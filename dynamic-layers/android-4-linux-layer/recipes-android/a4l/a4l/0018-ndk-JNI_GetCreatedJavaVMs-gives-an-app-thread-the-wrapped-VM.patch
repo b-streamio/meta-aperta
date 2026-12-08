@@ -12,18 +12,18 @@ the wrapped VM on a bionic thread pointer and with ART's on a glibc one.
 Upstream-Status: Pending
 
 diff --git a/src/ndk/bionic_runtime.cpp b/src/ndk/bionic_runtime.cpp
-index 397fdb2..7cb023f 100644
+index 44498da..8e1a800 100644
 --- a/src/ndk/bionic_runtime.cpp
 +++ b/src/ndk/bionic_runtime.cpp
-@@ -73,6 +73,7 @@
- #endif
+@@ -74,6 +74,7 @@
  
+ #include "gfx/egl_attribs.h"
  #include "log/log.h"
 +#include "ndk/created_vms.h"
  #include "ndk/thread_pointer.h"
  
  namespace acl::ndk {
-@@ -5289,6 +5290,7 @@ JavaVM* BionicRuntime::wrap_java_vm(JavaVM* real_vm, JNIEnv* real_env) {
+@@ -5330,6 +5331,7 @@ JavaVM* BionicRuntime::wrap_java_vm(JavaVM* real_vm, JNIEnv* real_env) {
    g_wrap_vm.real = real_vm;
    g_wrap_vm.wrap_env = reinterpret_cast<JNIEnv*>(&t_wrap_env);
    wrap_env_ = reinterpret_cast<JNIEnv*>(&t_wrap_env);

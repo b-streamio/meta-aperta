@@ -128,7 +128,7 @@ index 4a4e923..6da8a69 100644
  # microphone that is. Not gated by the permission store: it is not an app.
  if have_pipewire
 diff --git a/src/ndk/bionic_runtime.cpp b/src/ndk/bionic_runtime.cpp
-index 37a082a..09f9c0d 100644
+index 2d0dfcb..243d357 100644
 --- a/src/ndk/bionic_runtime.cpp
 +++ b/src/ndk/bionic_runtime.cpp
 @@ -44,6 +44,7 @@
@@ -139,7 +139,7 @@ index 37a082a..09f9c0d 100644
  #include <string_view>
  #include <unordered_map>
  #include <vector>
-@@ -5858,6 +5859,17 @@ void* BionicRuntime::load_library(const char* abs_path,
+@@ -5899,6 +5900,17 @@ void* BionicRuntime::load_library(const char* abs_path,
      return nullptr;
    }
    void* onload = symbol(h, "JNI_OnLoad");

@@ -15,18 +15,18 @@ class, as GetStaticMethodID would in the middle of its JNI_OnLoad.
 Upstream-Status: Pending
 
 diff --git a/src/ndk/bionic_runtime.cpp b/src/ndk/bionic_runtime.cpp
-index 7cb023f..572c190 100644
+index 8e1a800..f6921b7 100644
 --- a/src/ndk/bionic_runtime.cpp
 +++ b/src/ndk/bionic_runtime.cpp
-@@ -74,6 +74,7 @@
- 
+@@ -75,6 +75,7 @@
+ #include "gfx/egl_attribs.h"
  #include "log/log.h"
  #include "ndk/created_vms.h"
 +#include "ndk/critical_native.h"
  #include "ndk/thread_pointer.h"
  
  namespace acl::ndk {
-@@ -4544,6 +4545,8 @@ acl_ndk_downcall_common:
+@@ -4585,6 +4586,8 @@ acl_ndk_downcall_common:
      ldr   x11, [x9, x10]                   // this thread's bionic one, or 0
      cbz   x11, 2f
  1:
@@ -35,7 +35,7 @@ index 7cb023f..572c190 100644
      // The wrapped JNIEnv of this thread, around the real one in x0.
      adrp  x10, acl_ndk_wrap_disp
      ldr   x10, [x10, :lo12:acl_ndk_wrap_disp]
-@@ -4553,6 +4556,7 @@ acl_ndk_downcall_common:
+@@ -4594,6 +4597,7 @@ acl_ndk_downcall_common:
      str   x14, [x13]
      str   x0, [x13, #8]
      mov   x0, x13
@@ -43,7 +43,7 @@ index 7cb023f..572c190 100644
      // Remember where to go back to, and as what.
      adrp  x10, acl_ndk_block_disp
      ldr   x10, [x10, :lo12:acl_ndk_block_disp]
-@@ -4566,6 +4570,7 @@ acl_ndk_downcall_common:
+@@ -4607,6 +4611,7 @@ acl_ndk_downcall_common:
      str   x13, [x12]
      str   x12, [x11, )" ACL_NDK_BLOCK_SLOT R"(]
      msr   tpidr_el0, x11
@@ -51,7 +51,7 @@ index 7cb023f..572c190 100644
      blr   x17
      // x0, x1 and v0-v3 are the native's result from here on.
      mrs   x9, tpidr_el0
-@@ -4612,7 +4617,8 @@ acl_ndk_downcall_common:
+@@ -4653,7 +4658,8 @@ acl_ndk_downcall_common:
  extern "C" void acl_ndk_downcall_common();
  
  // The stub ART is given for one native: load its address, go to the common
@@ -61,7 +61,7 @@ index 7cb023f..572c190 100644
  void* make_downcall(void* real_native, int stack_slots = kDowncallMaxSlots) {
    (void)stack_slots;
    const std::size_t page = boot_page();
-@@ -4654,6 +4660,20 @@ struct Registered {
+@@ -4695,6 +4701,20 @@ struct Registered {
  std::mutex g_registered_mu;
  std::vector<Registered> g_registered;  // guarded by g_registered_mu
  
@@ -82,7 +82,7 @@ index 7cb023f..572c190 100644
  jint JNICALL w_RegisterNatives(JNIEnv* e,
                                 jclass c,
                                 const JNINativeMethod* m,
-@@ -4666,8 +4686,15 @@ jint JNICALL w_RegisterNatives(JNIEnv* e,
+@@ -4707,8 +4727,15 @@ jint JNICALL w_RegisterNatives(JNIEnv* e,
    // register-only natives (the norm) copy nothing, cutting the per-call cost
    // that dominates JNI-heavy paths (e.g. libGDX's millions of per-pixel Pixmap
    // calls).
@@ -100,7 +100,7 @@ index 7cb023f..572c190 100644
    const jint rc = RF->RegisterNatives(r, c, wrapped.data(), n);
    static const bool diag = std::getenv("ACL_NDK_JNI_DIAG") != nullptr;
    if (diag) {
-@@ -5927,18 +5954,20 @@ void* BionicRuntime::load_library(const char* abs_path,
+@@ -5968,18 +5995,20 @@ void* BionicRuntime::load_library(const char* abs_path,
  
  void* BionicRuntime::downcall_symbol(void* handle,
                                       const char* sym,
@@ -124,10 +124,10 @@ index 7cb023f..572c190 100644
  #endif
  }
 diff --git a/src/ndk/bionic_runtime.h b/src/ndk/bionic_runtime.h
-index f6c1800..6837cae 100644
+index 88c4aaa..c5ec082 100644
 --- a/src/ndk/bionic_runtime.h
 +++ b/src/ndk/bionic_runtime.h
-@@ -334,10 +334,12 @@ class BionicRuntime {
+@@ -336,10 +336,12 @@ class BionicRuntime {
    // natives by NAME — JNI_OnLoad's RegisterNatives path gets its trampolines
    // inside the wrapped RegisterNatives. `sig` is the method's JNI signature
    // ("(...)ret"), used to size the trampoline's stack-arg copy; pass nullptr if
