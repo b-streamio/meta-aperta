@@ -51,6 +51,7 @@ SRC_URI += " \
     file://0020-wm-a-window-is-raised-when-its-app-is-launched-again.patch \
     file://0021-pkg-the-platform-package-android-is-there.patch \
     file://0022-providers-a-provider-of-the-app-s-package-has-the-Application.patch \
+    file://0023-ndk-natives-by-name-are-bound-when-a-method-s-types-are-not-there.patch \
 "
 
 # The bionic layout header, from the runtime builder

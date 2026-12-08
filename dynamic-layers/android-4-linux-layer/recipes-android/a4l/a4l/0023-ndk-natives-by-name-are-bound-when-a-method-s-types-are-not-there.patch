@@ -1,0 +1,62 @@
+ndk: natives by name are bound when a method's types are not there
+
+getDeclaredMethods resolves the types of every method and throws for one
+it cannot: JNA's Native has natives that take java.awt types, and none of
+its natives was bound (Element). ART's getDeclaredMethodsUnchecked lists
+them unresolved; a method whose types fail is skipped, the others bound.
+
+Upstream-Status: Pending
+
+diff --git a/src/ndk/native_bind.cpp b/src/ndk/native_bind.cpp
+index 7620663..c08ebe7 100644
+--- a/src/ndk/native_bind.cpp
++++ b/src/ndk/native_bind.cpp
+@@ -223,8 +223,22 @@ int bind_class_natives(BionicRuntime& rt,
+   if (cls_name.empty() || !mangle(cls_name, mangled_cls))
+     return fail("class name");
+ 
+-  auto methods = reinterpret_cast<jobjectArray>(
+-      env->CallObjectMethod(klass, cls_get_methods));
++  // ART's getDeclaredMethodsUnchecked: getDeclaredMethods resolves the types of
++  // every method and throws for one it cannot (JNA's Native has natives that
++  // take java.awt types), and then none was bound. Such a method is skipped
++  // below, the others are bound.
++  jobjectArray methods = nullptr;
++  if (jmethodID unchecked = env->GetMethodID(
++          class_cls, "getDeclaredMethodsUnchecked",
++          "(Z)[Ljava/lang/reflect/Method;")) {
++    methods = reinterpret_cast<jobjectArray>(
++        env->CallObjectMethod(klass, unchecked, JNI_FALSE));
++  }
++  if (env->ExceptionCheck())
++    env->ExceptionClear();
++  if (methods == nullptr)
++    methods = reinterpret_cast<jobjectArray>(
++        env->CallObjectMethod(klass, cls_get_methods));
+   if (methods == nullptr)
+     return fail("getDeclaredMethods");
+ 
+@@ -248,6 +262,11 @@ int bind_class_natives(BionicRuntime& rt,
+     // Signature: "(" + each parameter descriptor + ")" + the return descriptor.
+     auto params =
+         reinterpret_cast<jobjectArray>(env->CallObjectMethod(m, m_get_params));
++    if (env->ExceptionCheck()) {  // a type that is not there (java.awt)
++      env->ExceptionClear();
++      env->DeleteLocalRef(m);
++      continue;
++    }
+     std::string args;
+     if (params != nullptr) {
+       const jsize np = env->GetArrayLength(params);
+@@ -259,6 +278,11 @@ int bind_class_natives(BionicRuntime& rt,
+       env->DeleteLocalRef(params);
+     }
+     jobject ret = env->CallObjectMethod(m, m_get_ret);
++    if (env->ExceptionCheck()) {
++      env->ExceptionClear();
++      env->DeleteLocalRef(m);
++      continue;
++    }
+     const std::string sig =
+         "(" + args + ")" + descriptor_of(env, class_cls, cls_get_name, ret);
+     if (ret)
