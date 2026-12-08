@@ -1,0 +1,58 @@
+pkg: the platform package "android" is there
+
+A media app's PackageValidator reads the signature of the package
+"android", which every Android device has, to know the system's callers:
+getPackageInfo("android") threw NameNotFoundException, and NewPipe's
+PlayerService did not start. It is a system package, of Android 13's
+version, with a certificate of a4l's own.
+
+Upstream-Status: Pending
+
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index 271fd26..76dbe54 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -3306,6 +3306,7 @@ public final class HostBootstrap {
+         @Override public android.content.pm.PackageInfo getPackageInfo(String p, int flags)
+                 throws android.content.pm.PackageManager.NameNotFoundException {
+             if (p != null && p.equals(pkg)) return signed(ownPackageInfo(), flags);
++            if ("android".equals(p)) return platformPackageInfo(flags);
+             // The vendored WebView package (chromium queries it during provider init).
+             if (sWebViewPackageInfo != null && "com.android.webview".equals(p)) return sWebViewPackageInfo;
+             final android.content.pm.PackageInfo installed = AppInstaller.packageInfo(p);
+@@ -3384,6 +3385,35 @@ public final class HostBootstrap {
+             return null;
+         }
+ 
++        // The platform's package, "android", which every Android device has: a media app's
++        // PackageValidator reads its signature to know the system's callers, and NewPipe's
++        // PlayerService did not start without it. Its certificate is a4l's own, fixed.
++        private static final android.content.pm.Signature PLATFORM_SIGNATURE =
++                new android.content.pm.Signature(
++                        "a4l platform".getBytes(java.nio.charset.StandardCharsets.UTF_8));
++
++        private static android.content.pm.PackageInfo platformPackageInfo(int flags) {
++            final android.content.pm.ApplicationInfo ai =
++                    new android.content.pm.ApplicationInfo();
++            ai.packageName = "android";
++            ai.processName = "system";
++            ai.uid = android.os.Process.SYSTEM_UID;
++            ai.flags = android.content.pm.ApplicationInfo.FLAG_SYSTEM
++                    | android.content.pm.ApplicationInfo.FLAG_INSTALLED;
++            ai.enabled = true;
++            ai.targetSdkVersion = android.os.Build.VERSION.SDK_INT;
++            final android.content.pm.PackageInfo pi = new android.content.pm.PackageInfo();
++            pi.packageName = "android";
++            pi.versionName = android.os.Build.VERSION.RELEASE;
++            pi.setLongVersionCode(android.os.Build.VERSION.SDK_INT);
++            pi.applicationInfo = ai;
++            // signatures only: SigningDetails, behind signingInfo, parses a real certificate
++            if ((flags & android.content.pm.PackageManager.GET_SIGNATURES) != 0) {
++                pi.signatures = new android.content.pm.Signature[] {PLATFORM_SIGNATURE};
++            }
++            return pi;
++        }
++
+         // PackageInfo.signatures and signingInfo, where the flags ask for them, as
+         // PackageManagerService fills them: the first signer the app ever had where its key
+         // was rotated, else its signers.
