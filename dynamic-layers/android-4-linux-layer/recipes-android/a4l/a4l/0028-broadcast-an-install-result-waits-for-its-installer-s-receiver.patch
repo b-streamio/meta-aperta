@@ -1,0 +1,55 @@
+From afc64db68291eda90b99f88438d12db43f82ceca Mon Sep 17 00:00:00 2001
+From: Anis Chali <chalianis1@gmail.com>
+Date: Tue, 8 Dec 2026 11:54:40 +0100
+Subject: [PATCH 28/29] broadcast: an install result waits for its installer's
+ receiver
+
+a4l installs at once, Android later: an installer that registers for
+the result after the commit (F-Droid) found it gone and stayed at
+"Installing".
+
+Upstream-Status: Pending
+---
+ .../org/acl/internal/HostBootstrap.java        | 18 +++++++++++++++++-
+ 1 file changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index f80b3e9..81a9add 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -2162,11 +2162,21 @@ public final class HostBootstrap {
+         // Registered {receiver, filter} pairs — a minimal broadcast bus for the events a4l
+         // actually sources (battery, bluetooth). deliverBroadcast fans an Intent to matches.
+         private final java.util.List<Object[]> receivers = new java.util.ArrayList<>();
++        private final java.util.List<android.content.Intent> unclaimed = new java.util.ArrayList<>();
+ 
+         private android.content.Intent stickyFor(android.content.BroadcastReceiver r,
+                                                  android.content.IntentFilter f) {
+             if (r != null && f != null) {
+-                synchronized (receivers) { receivers.add(new Object[] { r, f }); }
++                synchronized (receivers) {
++                    receivers.add(new Object[] { r, f });
++                    for (java.util.Iterator<android.content.Intent> it = unclaimed.iterator();
++                            it.hasNext();) {
++                        final android.content.Intent i = it.next();
++                        if (!f.hasAction(i.getAction())) continue;
++                        it.remove();
++                        mainHandler().post(() -> r.onReceive(this, i));
++                    }
++                }
+             }
+             android.content.Intent sticky = new android.content.Intent();
+             if (f != null && f.hasAction(android.content.Intent.ACTION_BATTERY_CHANGED)) {
+@@ -2207,6 +2217,12 @@ public final class HostBootstrap {
+             final java.util.List<android.content.BroadcastReceiver> targets = receiversFor(action);
+             android.util.Log.i("acl.broadcast", "deliver " + action + " -> " + targets.size()
+                     + " receiver(s)");
++            // An install's result sent before its installer registers for it (a4l installs at
++            // once, Android later): kept for the receiver that registers next
++            if (targets.isEmpty()
++                    && intent.hasExtra(android.content.pm.PackageInstaller.EXTRA_STATUS)) {
++                synchronized (receivers) { unclaimed.add(intent); }
++            }
+             for (android.content.BroadcastReceiver r : targets) {
+                 try { r.onReceive(this, intent); } catch (Throwable ignored) {}
+             }
