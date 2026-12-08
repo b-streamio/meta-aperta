@@ -53,6 +53,7 @@ SRC_URI = " \
     file://0026-graphics-Bitmap.sameAs-compares-the-size-config-and-pixels.patch \
     file://0027-role-RoleManager-the-sandbox-s-app-holds-every-role.patch \
     file://0028-broadcast-an-install-result-waits-for-its-installer-s-receiver.patch \
+    file://0029-props-the-ABI-list-is-the-one-of-the-machine-a4l-is-built-for.patch \
     file://soong-go-memory.patch;apply=no;subdir=aosp-patches/build/soong \
 "
 SRCREV_a4l = "${A4L_SRCREV}"

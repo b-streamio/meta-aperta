@@ -1,0 +1,35 @@
+From 353014caf616b8414604a2d6c16f1092ed287b55 Mon Sep 17 00:00:00 2001
+From: Anis Chali <chalianis1@gmail.com>
+Date: Tue, 8 Dec 2026 11:55:29 +0100
+Subject: [PATCH 29/29] props: the ABI list is the one of the machine a4l is
+ built for
+
+On arm64 the apps were told x86_64: VLC compares it with its arm64
+library and shows its incompatible device screen.
+
+Upstream-Status: Pending
+---
+ src/ndk/bionic/acl_system_props.h | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/src/ndk/bionic/acl_system_props.h b/src/ndk/bionic/acl_system_props.h
+index 0bcccf8..e666701 100644
+--- a/src/ndk/bionic/acl_system_props.h
++++ b/src/ndk/bionic/acl_system_props.h
+@@ -17,9 +17,16 @@ struct acl_system_prop {
+ };
+ 
+ static const struct acl_system_prop kAclSystemProps[] = {
++// the ABIs of the machine a4l is built for (VLC refuses to start on another)
++#if defined(__aarch64__)
++    {"ro.product.cpu.abilist", "arm64-v8a,armeabi-v7a,armeabi"},
++    {"ro.product.cpu.abilist64", "arm64-v8a"},
++    {"ro.product.cpu.abilist32", "armeabi-v7a,armeabi"},
++#else
+     {"ro.product.cpu.abilist", "x86_64,x86"},
+     {"ro.product.cpu.abilist64", "x86_64"},
+     {"ro.product.cpu.abilist32", "x86"},
++#endif
+     {"ro.build.version.sdk", "33"},
+     {"ro.build.version.release", "13"},
+     {"ro.build.version.codename", "REL"},
