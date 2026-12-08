@@ -182,3 +182,27 @@ Per-device work that is not a package: kernel + DTB, ALSA UCM profiles, modem
 firmware (rmtfs/tqftpserv/pd-mapper for Qualcomm), projector keystone/
 autofocus/HDMI-CEC, and vehicle CAN/GNSS wiring. These belong in your BSP
 layer.
+
+## TODO
+
+The priority is a stable `wrynose` branch: the other releases follow once it
+is.
+
+1. wrynose, Android apps (a4l):
+   - some applications do not start
+   - the on-screen keyboard reported to stay open
+2. wrynose, the AOSP runtime build:
+   - the soong analysis needs ~17 GB: under 32 GB of RAM it is killed
+     unless the host has swap; make it fit, or document the requirement
+   - rebuild the runtime only when an a4l patch changes its jars or JNI
+     libraries, not for one of the executable alone
+   - an sstate mirror with the runtime, so a build directory skips AOSP
+3. Upstream the a4l patches (`recipes-android/a4l/a4l/`) to a4l, and drop them
+   here as a4l takes them.
+4. scarthgap and walnascar: untested with meta-android-4-linux; check the
+   versions of a4l's dependencies there and report what breaks upstream.
+
+## License
+
+Layer metadata: MIT (see COPYING.MIT). Each recipe carries its upstream's
+license.
