@@ -1,0 +1,23 @@
+providers: a provider of the app's package has the Application
+
+ActivityThread.installProvider gives a provider of the app's own package
+the Application as its context; a4l gave it the base context, and Material
+Files' AppProvider, which casts it to Application, did not start.
+
+Upstream-Status: Pending
+
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index 76dbe54..7901a4a 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -4300,7 +4300,9 @@ public final class HostBootstrap {
+                 info.grantUriPermissions = Boolean.parseBoolean(p[3]);
+                 info.readPermission = p[4];
+                 info.writePermission = p[5];
+-                cp.attachInfo(base, info);  // → ContentProvider.onCreate()
++                // The Application, as ActivityThread.installProvider gives a provider of the
++                // app's own package: Material Files' AppProvider casts its context to it.
++                cp.attachInfo(sApplication != null ? sApplication : base, info);  // → onCreate()
+                 // android:authorities is a ';'-separated list; register each so the resolver routes.
+                 if (auth != null) {
+                     for (String a : auth.split(";")) {

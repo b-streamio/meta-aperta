@@ -50,6 +50,7 @@ SRC_URI += " \
     file://0019-ndk-a-CriticalNative-s-stub-passes-its-arguments-as-they-are.patch \
     file://0020-wm-a-window-is-raised-when-its-app-is-launched-again.patch \
     file://0021-pkg-the-platform-package-android-is-there.patch \
+    file://0022-providers-a-provider-of-the-app-s-package-has-the-Application.patch \
 "
 
 # The bionic layout header, from the runtime builder
