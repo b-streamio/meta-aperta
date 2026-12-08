@@ -11,6 +11,11 @@ python () {
         raise bb.parse.SkipRecipe("a4l needs clang for Skia: on scarthgap add meta-clang")
 }
 
+# MediaCodec decodes the apps' video and audio with FFmpeg: where its
+# "commercial" license flag is accepted (aperta-features.inc)
+PACKAGECONFIG:append = "${@' ffmpeg' if bb.utils.filter('LICENSE_FLAGS_ACCEPTED', \
+    'commercial commercial_ffmpeg', d) else ''}"
+
 # Aperta's audio server is PulseAudio; a4l plays through ALSA, so route the
 # default ALSA device to PulseAudio instead of grabbing the card directly.
 RRECOMMENDS:${PN}:append = " \

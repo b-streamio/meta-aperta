@@ -8,6 +8,10 @@
 # vulkan is for a4l's zero-copy present path (Android apps).
 DISTRO_FEATURES:append = " wayland x11 opengl vulkan pam polkit pulseaudio bluetooth usbgadget"
 
+# FFmpeg decodes the Android apps' video and audio (a4l's MediaCodec): its
+# codecs are under patents, which this license flag accepts
+LICENSE_FLAGS_ACCEPTED:append = " commercial_ffmpeg"
+
 # systemd is strongly recommended (the mobile stack ships systemd units;
 # pmaports' OpenRC scripts would need porting otherwise).
 INIT_MANAGER ?= "systemd"
