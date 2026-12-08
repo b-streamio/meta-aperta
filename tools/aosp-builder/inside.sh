@@ -6,11 +6,12 @@
 #   /a4l           the a4l checkout, patched by bitbake (a4l-aosp-runtime-build)
 #   /meta-a4l      meta-android-4-linux
 #   /aosp-patches  patches of the AOSP tree, <project>/<name>.patch
+#   /arm64-sysroot, /llvm-project  for aarch64, unpacked by bitbake
 set -euo pipefail
 
 : "${ARCH:?x86_64 or aarch64}" "${JOBS:=4}"
 # not OUT: lunch sets it to the product directory
-W=/work AOSP=/work/aosp RUNTIME_OUT=/work/out A4L=/a4l
+AOSP=/work/aosp RUNTIME_OUT=/work/out A4L=/a4l
 # a4l's Java sources are UTF-8: javac reads them as US-ASCII without a locale
 export LANG=C.UTF-8 LC_ALL=C.UTF-8
 
@@ -65,9 +66,8 @@ m -j"$JOBS" build-art-host framework-res fonts.xml $FONTS $BOOT_JARS $SHARED_JAR
 if [ "$ARCH" = x86_64 ]; then
     m -j"$JOBS" libandroid_runtime libacl_graphics_jni libacl_gles_jni
 else
-    # glibc arm64 host ART: a4l tools/aosp/glibc-arm64/README.md. Needs an
-    # arm64 sysroot and llvm-project under /work (arm64-prereqs.sh).
-    export ACL_AOSP_ROOT=$AOSP ACL_ARM64_SYSROOT=$W/arm64-sysroot LLVM_SRC=$W/llvm-project
+    # glibc arm64 host ART: a4l tools/aosp/glibc-arm64/README.md
+    export ACL_AOSP_ROOT=$AOSP ACL_ARM64_SYSROOT=/arm64-sysroot LLVM_SRC=/llvm-project
     $A4L/tools/aosp/glibc-arm64/build-runtimes.sh
     # leave the tree as an x86 build expects it, a failed run too
     trap '$A4L/tools/aosp/glibc-arm64/apply.sh --revert $AOSP' EXIT

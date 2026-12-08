@@ -12,7 +12,8 @@
 #   A4L_META       meta-android-4-linux, for its staging script
 #   AOSP_PATCHES   patches of the AOSP tree: <project>/<name>.patch
 #   AOSP_IMAGE     the container image the AOSP build runs on
-#   ARM64_DEBS, LLVM_TARBALL  for aarch64: what arm64-prereqs.sh unpacks
+#   ARM64_SYSROOT, LLVM_SRC  for aarch64: the arm64 glibc sysroot and
+#                  llvm-project of a4l's glibc arm64 host ART
 #   JOBS, GOGC, GOMEMLIMIT    parallel jobs, the soong analysis' Go collector
 #   HOSTTOOLS_DIR  where bitbake linked udocker (else udocker from PATH)
 set -eu
@@ -29,8 +30,10 @@ UDOCKER=${HOSTTOOLS_DIR:-$BUILDDIR/tmp/hosttools}/udocker
     { echo "aosp-builder: no udocker in HOSTTOOLS or PATH" >&2; exit 1; }
 
 mkdir -p "$WORK"
-# the arm64 sysroot and llvm-project of a4l's glibc arm64 host ART
-[ "$ARCH" != aarch64 ] || "$HERE/arm64-prereqs.sh" "$WORK" "${ARM64_DEBS:?}" "${LLVM_TARBALL:?}"
+# aarch64: the arm64 sysroot and llvm-project bitbake unpacked, in the container
+set --
+[ "$ARCH" != aarch64 ] ||
+    set -- -v "${ARM64_SYSROOT:?}:/arm64-sysroot" -v "${LLVM_SRC:?}:/llvm-project"
 echo "aosp-builder: $ARCH, udocker $UDOCKER_DIR, work $WORK"
 
 if ! "$UDOCKER" inspect $CONTAINER >/dev/null 2>&1; then
@@ -48,7 +51,7 @@ fi
 mkdir -p "$WORK/home"
 exec "$UDOCKER" run --user="$(id -u)" --workdir=/work -e HOME=/work/home \
     -v "$WORK:/work" -v "$HERE:/tools" -v "$A4L_SRC:/a4l" -v "$A4L_META:/meta-a4l" \
-    -v "$AOSP_PATCHES:/aosp-patches" \
+    -v "$AOSP_PATCHES:/aosp-patches" "$@" \
     -e ARCH="$ARCH" -e JOBS="${JOBS:-4}" -e GOGC="${GOGC:-}" -e GOMEMLIMIT="${GOMEMLIMIT:-}" \
     -e AOSP_EXTRA_MODULES="${AOSP_EXTRA_MODULES:-}" \
     $CONTAINER /bin/bash /tools/inside.sh

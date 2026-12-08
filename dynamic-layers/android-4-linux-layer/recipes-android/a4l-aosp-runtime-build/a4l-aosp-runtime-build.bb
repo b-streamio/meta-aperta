@@ -58,8 +58,8 @@ APERTA_AOSP_A4L_PATCHES = "external/skia:tools/aosp/patches/external-skia-host-v
 # An aarch64 runtime: a4l's glibc arm64 host ART (a4l
 # tools/aosp/glibc-arm64/README.md) builds against glibc 2.31 with the crt
 # objects and libgcc of GCC 10 (Debian bullseye) and compiler-rt of
-# llvm-project 14.0.6. Kept as fetched; the builder unpacks them into the
-# work directory.
+# llvm-project 14.0.6. Unpacked here: the packages into arm64-sysroot, in the
+# Debian layout soong's glibc arm64 host target expects.
 APERTA_ARM64_DEBS = " \
     g/glibc/libc6_2.31-13+deb11u11_arm64.deb;sha256sum=baaa9aa184e2f21738c5819055e6740cc5b22f198e3f416e33f82b40ff6933d8 \
     g/glibc/libc6-dev_2.31-13+deb11u11_arm64.deb;sha256sum=28d478134722dcd4b0bd2045a199301d18713bf95947b9fce66634e7aeacab2e \
@@ -72,8 +72,8 @@ APERTA_ARM64_DEBS = " \
 "
 APERTA_LLVM_PV = "14.0.6"
 SRC_URI:append:aarch64 = " \
-    ${@' '.join('${DEBIAN_MIRROR}/main/%s;unpack=0;subdir=arm64-debs' % e for e in d.getVar('APERTA_ARM64_DEBS').split())} \
-    https://github.com/llvm/llvm-project/releases/download/llvmorg-${APERTA_LLVM_PV}/llvm-project-${APERTA_LLVM_PV}.src.tar.xz;name=llvm;unpack=0 \
+    ${@' '.join('${DEBIAN_MIRROR}/main/%s;subdir=arm64-sysroot' % e for e in d.getVar('APERTA_ARM64_DEBS').split())} \
+    https://github.com/llvm/llvm-project/releases/download/llvmorg-${APERTA_LLVM_PV}/llvm-project-${APERTA_LLVM_PV}.src.tar.xz;name=llvm \
 "
 SRC_URI[llvm.sha256sum] = "8b3cfd7bc695bd6cea0f37f53f0981f34f87496e79e2529874fd03a2f9dd3a8a"
 
@@ -129,6 +129,16 @@ aperta_aosp_dissociate() {
     rm -f ${S}/.git/objects/info/alternates
 }
 
+# The packages' symbolic links name absolute paths: point them into the sysroot
+do_unpack[postfuncs] += "aperta_aosp_sysroot_links"
+aperta_aosp_sysroot_links() {
+    root=${UNPACKDIR}/arm64-sysroot
+    [ -d $root ] || return 0
+    find $root -type l -lname '/*' | while read -r link; do
+        ln -snf "$(realpath -m --relative-to="$(dirname "$link")" "$root$(readlink "$link")")" "$link"
+    done
+}
+
 do_patch[postfuncs] += "aperta_aosp_stage_a4l_patches"
 python aperta_aosp_stage_a4l_patches() {
     import os, shutil
@@ -155,8 +165,8 @@ do_compile[vardepsexclude] += "APERTA_AOSP_JOBS APERTA_AOSP_GOGC APERTA_AOSP_GOM
 do_compile() {
     BUILDDIR="${TOPDIR}" HOSTTOOLS_DIR="${HOSTTOOLS_DIR}" \
     A4L_SRC="${S}" A4L_META="${APERTA_A4L_LAYERDIR}" AOSP_PATCHES="${UNPACKDIR}/aosp-patches" \
-    ARM64_DEBS="${UNPACKDIR}/arm64-debs" \
-    LLVM_TARBALL="${UNPACKDIR}/llvm-project-${APERTA_LLVM_PV}.src.tar.xz" \
+    ARM64_SYSROOT="${UNPACKDIR}/arm64-sysroot" \
+    LLVM_SRC="${UNPACKDIR}/llvm-project-${APERTA_LLVM_PV}.src" \
     AOSP_IMAGE="${APERTA_AOSP_IMAGE}" JOBS="${APERTA_AOSP_JOBS}" \
     GOGC="${APERTA_AOSP_GOGC}" GOMEMLIMIT="${APERTA_AOSP_GOMEMLIMIT}" \
         ${APERTA_AOSP_BUILDER}/build-runtime.sh ${TARGET_ARCH}
