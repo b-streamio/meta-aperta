@@ -9,64 +9,87 @@
 #   Without arguments: every APK of the image (@APKDIR@/<package>/base.apk)
 #   and of the user ($XDG_DATA_HOME/a4l/apps/<package>/base.apk, where an app
 #   store installs). The code goes beside the APK (oat/<isa>/), or into the
-#   user's dalvik-cache when the APK's directory is read-only.
+#   user's dalvik-cache when the APK's directory is read-only and the image
+#   brought none.
+#
+# When the image is built (a4l-aot-image), for its APKs only: A4L_AOT_ROOT is
+# its root file system, A4L_AOT_ISA its ISA, A4L_AOT_DEX2OAT the build
+# machine's dex2oat and A4L_AOT_A4L how to run its a4l. The code then names
+# the paths of the device, and is signed with the image. A4L_AOT_FILTER, if
+# set, is dex2oat's compiler filter instead of the APK's profile.
 set -u
 
+ROOT=${A4L_AOT_ROOT:-}
 R=@A4L_RUNTIME_DIR@
-DEX2OAT=$R/art/bin/dex2oat64
+DEX2OAT=${A4L_AOT_DEX2OAT:-$R/art/bin/dex2oat64}
+A4L=${A4L_AOT_A4L:-a4l}
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
-case $(uname -m) in
-    aarch64) ISA=arm64 ;;
+case ${A4L_AOT_ISA:-$(uname -m)} in
+    aarch64 | arm64) ISA=arm64 ;;
     x86_64) ISA=x86_64 ;;
     *) exit 0 ;;
 esac
 [ -x "$DEX2OAT" ] || { echo "a4l-aot: no $DEX2OAT" >&2; exit 0; }
-BCP=$(cat "$R/fw/$ISA/boot.bcp") || exit 1
+BCP=$(cat "$ROOT$R/fw/$ISA/boot.bcp") || exit 1
+# a class path of the device, where it is read
+rooted() { echo "$ROOT$1" | sed "s|:|:$ROOT|g"; }
 
 # The environment a4l gives an app (ANDROID_DATA: its dalvik-cache)
-export ANDROID_ROOT=$R/art ANDROID_ART_ROOT=$R/art/apex/com.android.art \
-    ANDROID_I18N_ROOT=$R/art/com.android.i18n ANDROID_TZDATA_ROOT=$R/art/com.android.tzdata \
+export ANDROID_ROOT=$ROOT$R/art ANDROID_ART_ROOT=$ROOT$R/art/apex/com.android.art \
+    ANDROID_I18N_ROOT=$ROOT$R/art/com.android.i18n ANDROID_TZDATA_ROOT=$ROOT$R/art/com.android.tzdata \
     ANDROID_DATA=$DATA/a4l/android-data
 
 # The class path a4l runs an app with, ahead of the APK: its app jar, and the
 # shared libraries an app may name (src/runtime/runtime_dir.cpp). The compiled
 # code is for that class path only: ART rejects it for another.
 CP=$R/fw/hostboot.jar
-[ ! -f "$R/fw/org.apache.http.legacy.jar" ] || CP=$CP:$R/fw/org.apache.http.legacy.jar
+[ ! -f "$ROOT$R/fw/org.apache.http.legacy.jar" ] || CP=$CP:$R/fw/org.apache.http.legacy.jar
 
 # What compiled code is valid for: the APK, the boot image, the class path
 # shellcheck disable=SC2046
-inputs() { stat -c '%s %Y %n' "$1" "$R/fw/$ISA/boot.art" $(echo "$CP" | tr ':' ' '); }
+inputs() { stat -c '%s %Y %n' "$1" "$ROOT$R/fw/$ISA/boot.art" $(rooted "$CP" | tr ':' ' '); }
 
 compile() {
-    apk=$(realpath "$1") || return 1
-    dir=${apk%/*} file=${apk##*/}
+    # the APK where it is read (in ROOT), and on the device
+    host=$(realpath "$1") || return 1
+    apk=${host#"$ROOT"}
+    dir=${host%/*} file=${apk##*/}
     # ART's names: oat/<isa>/<name>.odex beside the APK, else
-    # dalvik-cache/<isa>/<path with @ for />@classes.dex
+    # dalvik-cache/<isa>/<path with @ for />@classes.dex. The image's own
+    # code, beside its read-only APKs, is the one for its runtime: a copy
+    # compiled here before would be taken instead, and refused (IMA).
+    cache=$ANDROID_DATA/dalvik-cache/$ISA/$(printf %s "${apk#/}" | tr / @)@classes.dex
     if [ -w "$dir" ]; then
         odex=$dir/oat/$ISA/${file%.*}.odex
+    elif [ -f "$dir/oat/$ISA/${file%.*}.odex" ]; then
+        rm -f "${cache%.*}".*
+        return 0
     else
-        odex=$ANDROID_DATA/dalvik-cache/$ISA/$(printf %s "${apk#/}" | tr / @)@classes.dex
+        odex=$cache
     fi
     stamp=${odex%.*}.a4l-aot
-    want=$(inputs "$apk") || return 1
+    want=$(inputs "$host") || return 1
     [ "$(cat "$stamp" 2>/dev/null)" = "$want" ] && return 0
 
     mkdir -p "${odex%/*}" || return 1
     tmp=${odex%/*}/.a4l-aot.$$
     # The APK's baseline profile: its startup code. Without one, only verify
     # (the .vdex), which still spares the app that at each start.
-    filter=verify prof=
-    if a4l profile "$apk" "$tmp.prof" --location="$apk" >/dev/null 2>&1; then
+    # A4L_AOT_FILTER (e.g. speed: every method) takes no profile.
+    filter=${A4L_AOT_FILTER:-verify} prof=
+    if [ -z "${A4L_AOT_FILTER:-}" ] &&
+        $A4L profile "$host" "$tmp.prof" --location="$apk" >/dev/null 2>&1; then
         filter=speed-profile prof=--profile-file=$tmp.prof
     fi
     echo "a4l-aot: $apk ($filter)"
     if nice -n 19 "$DEX2OAT" --instruction-set=$ISA --instruction-set-features=default \
-            --compiler-filter=$filter $prof --boot-image="$R/fw/boot.art" \
-            --runtime-arg -Xbootclasspath:"$BCP" --runtime-arg -Xbootclasspath-locations:"$BCP" \
-            --class-loader-context="PCL[$CP]" \
-            --dex-file="$apk" --dex-location="$apk" --oat-file="$tmp.odex" \
-            --android-root="$R/art" --host > "$tmp.log" 2>&1 &&
+            --compiler-filter=$filter $prof --boot-image="$ROOT$R/fw/boot.art" \
+            --runtime-arg -Xbootclasspath:"$(rooted "$BCP")" \
+            --runtime-arg -Xbootclasspath-locations:"$BCP" \
+            --class-loader-context="PCL[$(rooted "$CP")]" \
+            --stored-class-loader-context="PCL[$CP]" \
+            --dex-file="$host" --dex-location="$apk" --oat-file="$tmp.odex" \
+            --android-root="$ROOT$R/art" --host > "$tmp.log" 2>&1 &&
         mv -f "$tmp.vdex" "${odex%.*}.vdex" && mv -f "$tmp.odex" "$odex"; then
         printf '%s\n' "$want" > "$stamp"
     else
@@ -78,7 +101,10 @@ compile() {
 if [ $# -gt 0 ]; then
     for apk; do compile "$apk"; done
 else
-    for apk in @APKDIR@/*/base.apk "$DATA"/a4l/apps/*/base.apk; do
+    # the user's apps only on the device
+    apks="$ROOT@APKDIR@/*/base.apk"
+    [ -n "$ROOT" ] || apks="$apks $DATA/a4l/apps/*/base.apk"
+    for apk in $apks; do
         [ -f "$apk" ] && compile "$apk"
     done
 fi
