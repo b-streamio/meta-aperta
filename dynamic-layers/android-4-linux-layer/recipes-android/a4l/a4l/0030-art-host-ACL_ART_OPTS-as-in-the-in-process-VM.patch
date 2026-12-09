@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anis Chali <chalianis1@gmail.com>
+Date: Thu, 10 Dec 2026 10:00:00 +0100
+Subject: [PATCH] art-host: ACL_ART_OPTS, as in the in-process VM
+
+On arm64 the apps run in acl-art-host, which ignored ACL_ART_OPTS: an
+app could not be run without the JIT (-Xusejit:false), whose code IMA
+refuses on a device where only signed code runs.
+
+Upstream-Status: Pending
+---
+ src/runtime/art_host_main.cpp | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/src/runtime/art_host_main.cpp b/src/runtime/art_host_main.cpp
+index fc28078..76ad1ad 100644
+--- a/src/runtime/art_host_main.cpp
++++ b/src/runtime/art_host_main.cpp
+@@ -115,6 +115,22 @@ std::vector<std::string> setup_art(const std::string& home,
+   else
+     opts.push_back("-Xusejit:true");  // default: imageless JIT (~23x on hot
+                                       // compute; see jvm_vm)
++  // ACL_ART_OPTS, space-separated, last: they override the options above, as
++  // in jvm_vm (e.g. -Xusejit:false for an app whose code is all signed).
++  if (const char* extra = std::getenv("ACL_ART_OPTS"); extra && *extra) {
++    std::string cur;
++    for (const char* c = extra;; ++c) {
++      if (*c == ' ' || *c == '\0') {
++        if (!cur.empty())
++          opts.push_back(cur);
++        cur.clear();
++        if (*c == '\0')
++          break;
++      } else {
++        cur.push_back(*c);
++      }
++    }
++  }
+   return opts;
+ }
+ 

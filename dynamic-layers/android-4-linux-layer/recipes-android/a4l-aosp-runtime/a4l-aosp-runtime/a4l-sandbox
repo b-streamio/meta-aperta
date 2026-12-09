@@ -24,6 +24,12 @@ shift
 appdir=${apk%/*}
 pkg=${appdir##*/}
 
+# An app of the image compiled when it was built (a4l-aot-image) runs that
+# code without the JIT: the JIT's code is not signed, and IMA refuses it.
+if [ -d "$appdir/oat" ] && [ ! -w "$appdir" ]; then
+    export ACL_ART_OPTS="${ACL_ART_OPTS:+$ACL_ART_OPTS }-Xusejit:false"
+fi
+
 if [ -n "${ACL_NO_ISOLATION:-}" ] || ! command -v bwrap >/dev/null 2>&1 ||
     [ "$(basename "${appdir%/*}")" != apps ]; then
     exec "$@"

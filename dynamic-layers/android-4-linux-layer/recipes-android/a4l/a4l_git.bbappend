@@ -58,6 +58,7 @@ SRC_URI += " \
     file://0027-role-RoleManager-the-sandbox-s-app-holds-every-role.patch \
     file://0028-broadcast-an-install-result-waits-for-its-installer-s-receiver.patch \
     file://0029-props-the-ABI-list-is-the-one-of-the-machine-a4l-is-built-for.patch \
+    file://0030-art-host-ACL_ART_OPTS-as-in-the-in-process-VM.patch \
 "
 
 # The bionic layout header, from the runtime builder
