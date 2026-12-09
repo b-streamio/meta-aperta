@@ -188,6 +188,7 @@ APERTA_A4L_RUNTIME_FILES = " \
     a4l-aosp-runtime-${TARGET_ARCH}.tar.zst \
     ${A4L_BIONIC_OFFSETS} \
     a4l-aosp-runtime-${TARGET_ARCH}.dex2oat64 \
+    ${@'' if d.getVar('TARGET_ARCH') == 'x86_64' else 'a4l-aosp-runtime-x86_64.dex2oat64'} \
 "
 do_deploy() {
     install -d ${DEPLOYDIR}/a4l-runtime

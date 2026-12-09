@@ -136,3 +136,11 @@ fi
 $AOSP/prebuilts/clang/host/linux-x86/llvm-binutils-stable/llvm-strip \
     -o $RUNTIME_OUT/a4l-aosp-runtime-"$ARCH".dex2oat64 "$DEX2OAT"
 chmod 0755 $RUNTIME_OUT/a4l-aosp-runtime-"$ARCH".dex2oat64
+# and the build machine's (x86_64), which compiles the image's apps ahead of
+# time when the image is built (a4l-aot-image), so that the code is signed
+# with the image
+if [ "$ARCH" != x86_64 ]; then
+    $AOSP/prebuilts/clang/host/linux-x86/llvm-binutils-stable/llvm-strip \
+        -o $RUNTIME_OUT/a4l-aosp-runtime-x86_64.dex2oat64 $AOSP/out/host/linux-x86/bin/dex2oat64
+    chmod 0755 $RUNTIME_OUT/a4l-aosp-runtime-x86_64.dex2oat64
+fi
