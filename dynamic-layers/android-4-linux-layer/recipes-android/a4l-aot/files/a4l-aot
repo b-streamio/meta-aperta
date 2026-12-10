@@ -23,6 +23,8 @@ ROOT=${A4L_AOT_ROOT:-}
 R=@A4L_RUNTIME_DIR@
 DEX2OAT=${A4L_AOT_DEX2OAT:-$R/art/bin/dex2oat64}
 A4L=${A4L_AOT_A4L:-a4l}
+# low priority on the device; the build has no nice
+NICE=$(command -v nice > /dev/null && echo "nice -n 19")
 DATA=${XDG_DATA_HOME:-$HOME/.local/share}
 case ${A4L_AOT_ISA:-$(uname -m)} in
     aarch64 | arm64) ISA=arm64 ;;
@@ -82,7 +84,7 @@ compile() {
         filter=speed-profile prof=--profile-file=$tmp.prof
     fi
     echo "a4l-aot: $apk ($filter)"
-    if nice -n 19 "$DEX2OAT" --instruction-set=$ISA --instruction-set-features=default \
+    if $NICE "$DEX2OAT" --instruction-set=$ISA --instruction-set-features=default \
             --compiler-filter=$filter $prof --boot-image="$ROOT$R/fw/boot.art" \
             --runtime-arg -Xbootclasspath:"$(rooted "$BCP")" \
             --runtime-arg -Xbootclasspath-locations:"$BCP" \
