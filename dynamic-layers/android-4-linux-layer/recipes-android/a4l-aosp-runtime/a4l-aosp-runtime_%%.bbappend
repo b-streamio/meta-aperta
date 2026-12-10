@@ -45,3 +45,15 @@ FILES:${PN}-dex2oat = "${A4L_RUNTIME_DIR}/art/bin/dex2oat64"
 # dependencies off, so they are named here.
 RDEPENDS:${PN}-dex2oat = "${PN} glibc libgcc"
 ALLOW_EMPTY:${PN}-dex2oat = "1"
+
+# The WebView engine extracted beside its APK (apk-libs)
+inherit apk-libs
+INSANE_SKIP:${PN}-webview += "file-rdeps ldflags dev-so already-stripped textrel libdir"
+SKIP_FILEDEPS:${PN}-webview = "1"
+do_install[postfuncs] += "aperta_webview_libs"
+python aperta_webview_libs() {
+    import os
+    webview = d.getVar('D') + d.getVar('A4L_RUNTIME_DIR') + '/webview'
+    if os.path.isfile(webview + '/webview.apk'):
+        apk_extract_libs(webview + '/webview.apk', webview, d.getVar('APERTA_A4L_ABI'))
+}
