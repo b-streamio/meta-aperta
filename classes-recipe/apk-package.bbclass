@@ -36,6 +36,9 @@ PACKAGE_ARCH = "${TUNE_PKGARCH}"
 do_configure[noexec] = "1"
 do_compile[noexec] = "1"
 
+# its native libraries, extracted beside it (apk-libs)
+inherit apk-libs
+
 python () {
     if not d.getVar('APK_PACKAGE'):
         bb.fatal('%s: set APK_PACKAGE, the app\'s Android package name' % d.getVar('PN'))
@@ -58,6 +61,9 @@ python do_install() {
     os.makedirs(D + apkdir, exist_ok=True)
     shutil.copyfile(apk, D + apkdir + '/base.apk')
     os.chmod(D + apkdir + '/base.apk', 0o644)
+    # its native libraries beside it (lib/<abi>/): a4l loads them from here,
+    # signed with the image, where IMA refuses copies in its cache
+    apk_extract_libs(apk, D + apkdir, d.getVar('APERTA_A4L_ABI'))
 
     with open(os.path.join(d.getVar('UNPACKDIR'), 'apk.desktop.in')) as f:
         entry = f.read()
