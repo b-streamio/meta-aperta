@@ -12,10 +12,10 @@ the wrapped VM on a bionic thread pointer and with ART's on a glibc one.
 Upstream-Status: Pending
 
 diff --git a/src/ndk/bionic_runtime.cpp b/src/ndk/bionic_runtime.cpp
-index 44498da..8e1a800 100644
+index 8349bbb..46c77bc 100644
 --- a/src/ndk/bionic_runtime.cpp
 +++ b/src/ndk/bionic_runtime.cpp
-@@ -74,6 +74,7 @@
+@@ -76,6 +76,7 @@
  
  #include "gfx/egl_attribs.h"
  #include "log/log.h"
@@ -23,7 +23,7 @@ index 44498da..8e1a800 100644
  #include "ndk/thread_pointer.h"
  
  namespace acl::ndk {
-@@ -5330,6 +5331,7 @@ JavaVM* BionicRuntime::wrap_java_vm(JavaVM* real_vm, JNIEnv* real_env) {
+@@ -5414,6 +5415,7 @@ JavaVM* BionicRuntime::wrap_java_vm(JavaVM* real_vm, JNIEnv* real_env) {
    g_wrap_vm.real = real_vm;
    g_wrap_vm.wrap_env = reinterpret_cast<JNIEnv*>(&t_wrap_env);
    wrap_env_ = reinterpret_cast<JNIEnv*>(&t_wrap_env);
@@ -197,10 +197,10 @@ index 0000000..0be89c6
 +#endif  // ACL_HAVE_JNI
 +#endif  // ACL_NDK_CREATED_VMS_H
 diff --git a/src/ndk/meson.build b/src/ndk/meson.build
-index 6f16742..45518d0 100644
+index 6377b07..60f880a 100644
 --- a/src/ndk/meson.build
 +++ b/src/ndk/meson.build
-@@ -89,7 +89,7 @@ endif
+@@ -90,7 +90,7 @@ endif
  
  acl_ndk = static_library(
    'acl_ndk',

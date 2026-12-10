@@ -10,7 +10,7 @@ Wayland queue of the thread's own.
 Upstream-Status: Pending
 
 diff --git a/src/wm/dmabuf_presenter.cpp b/src/wm/dmabuf_presenter.cpp
-index a0977bb..f44b33f 100644
+index 139641b..f715182 100644
 --- a/src/wm/dmabuf_presenter.cpp
 +++ b/src/wm/dmabuf_presenter.cpp
 @@ -44,6 +44,8 @@
@@ -22,7 +22,7 @@ index a0977bb..f44b33f 100644
  // Generated CRTP client headers (scanner output) — MUST precede the wl/
  // framework.
  #include "agl_shell_client.hpp"  // ACL_WL_SHELL=agl (AGL agl_shell)
-@@ -1984,6 +1986,7 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
+@@ -2028,6 +2030,7 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
      taken_h_ = h_;
      xdg_toplevel_.Get()->SetTitle(title_.c_str());
      xdg_toplevel_.Get()->SetAppId(app_id_.c_str());
@@ -30,7 +30,7 @@ index a0977bb..f44b33f 100644
      return true;
    }
  
-@@ -2680,6 +2683,8 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
+@@ -2727,6 +2730,8 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
    // toplevel occluded, so a frame can be dumped (ACL_GPU_DUMP) for headless
    // validation when no display is actively viewing.
    const bool ignore_suspend_ = std::getenv("ACL_IGNORE_SUSPEND") != nullptr;
@@ -40,7 +40,7 @@ index a0977bb..f44b33f 100644
  
  }  // namespace
 diff --git a/src/wm/meson.build b/src/wm/meson.build
-index 84af60b..c555206 100644
+index 8048e2c..cc827e0 100644
 --- a/src/wm/meson.build
 +++ b/src/wm/meson.build
 @@ -138,7 +138,7 @@ if have_wcs

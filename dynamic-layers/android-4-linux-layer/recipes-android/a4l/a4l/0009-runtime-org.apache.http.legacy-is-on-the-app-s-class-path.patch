@@ -23,10 +23,10 @@ index 1a2238d..5978ecc 100644
  }
  
 diff --git a/src/runtime/jvm_vm.cpp b/src/runtime/jvm_vm.cpp
-index e75b34b..b816d5a 100644
+index 9c21df9..5ffead3 100644
 --- a/src/runtime/jvm_vm.cpp
 +++ b/src/runtime/jvm_vm.cpp
-@@ -7687,6 +7687,19 @@ class ArtVm final : public JniVm {
+@@ -7708,6 +7708,19 @@ class ArtVm final : public JniVm {
          hb != nullptr && *hb != '\0') {
        cp.emplace_back(hb);
      }

@@ -13,7 +13,7 @@ Upstream-Status: Pending
  1 file changed, 13 insertions(+)
 
 diff --git a/tools/aosp/graphics_jni/graphics_jni.cpp b/tools/aosp/graphics_jni/graphics_jni.cpp
-index 23507ea..6d921ec 100644
+index ba06d4a..3389707 100644
 --- a/tools/aosp/graphics_jni/graphics_jni.cpp
 +++ b/tools/aosp/graphics_jni/graphics_jni.cpp
 @@ -1295,6 +1295,18 @@ void Bitmap_nativeErase(JNIEnv*, jclass, jlong ptr, jint color) {

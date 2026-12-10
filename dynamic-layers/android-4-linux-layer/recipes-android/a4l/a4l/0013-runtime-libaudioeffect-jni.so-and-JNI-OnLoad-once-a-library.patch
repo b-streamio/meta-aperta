@@ -103,7 +103,7 @@ index 0000000..8078735
 +  return JNI_VERSION_1_6;
 +}
 diff --git a/src/audio/meson.build b/src/audio/meson.build
-index 4a4e923..6da8a69 100644
+index c70cda3..f83a4a3 100644
 --- a/src/audio/meson.build
 +++ b/src/audio/meson.build
 @@ -60,6 +60,20 @@ if have_ffmpeg
@@ -128,18 +128,18 @@ index 4a4e923..6da8a69 100644
  # microphone that is. Not gated by the permission store: it is not an app.
  if have_pipewire
 diff --git a/src/ndk/bionic_runtime.cpp b/src/ndk/bionic_runtime.cpp
-index 2d0dfcb..243d357 100644
+index 67d47d5..cdd97f3 100644
 --- a/src/ndk/bionic_runtime.cpp
 +++ b/src/ndk/bionic_runtime.cpp
-@@ -44,6 +44,7 @@
+@@ -45,6 +45,7 @@
  #include <filesystem>
  #include <iterator>
  #include <mutex>
 +#include <set>
+ #include <string>
  #include <string_view>
  #include <unordered_map>
- #include <vector>
-@@ -5899,6 +5900,17 @@ void* BionicRuntime::load_library(const char* abs_path,
+@@ -5984,6 +5985,17 @@ void* BionicRuntime::load_library(const char* abs_path,
      return nullptr;
    }
    void* onload = symbol(h, "JNI_OnLoad");

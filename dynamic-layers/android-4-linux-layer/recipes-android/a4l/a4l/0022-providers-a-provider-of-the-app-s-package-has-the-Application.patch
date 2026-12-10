@@ -7,10 +7,10 @@ Files' AppProvider, which casts it to Application, did not start.
 Upstream-Status: Pending
 
 diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
-index 76dbe54..7901a4a 100644
+index f603af9..2d0e685 100644
 --- a/framework/acl_host/org/acl/internal/HostBootstrap.java
 +++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
-@@ -4300,7 +4300,9 @@ public final class HostBootstrap {
+@@ -4353,7 +4353,9 @@ public final class HostBootstrap {
                  info.grantUriPermissions = Boolean.parseBoolean(p[3]);
                  info.readPermission = p[4];
                  info.writePermission = p[5];

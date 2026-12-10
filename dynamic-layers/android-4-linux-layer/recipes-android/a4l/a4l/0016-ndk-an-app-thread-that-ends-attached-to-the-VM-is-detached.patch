@@ -11,10 +11,10 @@ thread, as w_DetachCurrentThread does.
 Upstream-Status: Pending
 
 diff --git a/src/ndk/bionic_runtime.cpp b/src/ndk/bionic_runtime.cpp
-index 243d357..44498da 100644
+index cdd97f3..8349bbb 100644
 --- a/src/ndk/bionic_runtime.cpp
 +++ b/src/ndk/bionic_runtime.cpp
-@@ -3503,6 +3503,12 @@ BionicRuntime* BionicRuntime::get() noexcept {
+@@ -3577,6 +3577,12 @@ BionicRuntime* BionicRuntime::get() noexcept {
    return g_rt;
  }
  
@@ -27,7 +27,7 @@ index 243d357..44498da 100644
  BionicRuntime* BionicRuntime::instance(const BionicConfig& cfg,
                                         std::string* error) {
    if (g_rt)
-@@ -3567,6 +3573,15 @@ BionicRuntime* BionicRuntime::instance(const BionicConfig& cfg,
+@@ -3641,6 +3647,15 @@ BionicRuntime* BionicRuntime::instance(const BionicConfig& cfg,
               "attached thread's pthread_t is unknown to pthread_kill",
               libc);
      }
@@ -43,7 +43,7 @@ index 243d357..44498da 100644
    }
  #if defined(__aarch64__) && ACL_BIONIC_OFFSETS_AVAILABLE
    acl_ndk_tls_disp = static_cast<std::int64_t>(
-@@ -5110,6 +5125,16 @@ jint JNICALL w_DetachCurrentThread(JavaVM* vm) {
+@@ -5194,6 +5209,16 @@ jint JNICALL w_DetachCurrentThread(JavaVM* vm) {
      return JNI_ERR;
    return w->real->functions->DetachCurrentThread(w->real);
  }

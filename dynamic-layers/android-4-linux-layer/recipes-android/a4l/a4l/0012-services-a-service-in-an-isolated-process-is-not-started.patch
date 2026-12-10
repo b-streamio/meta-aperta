@@ -28,10 +28,10 @@ index 3e15110..57a3372 100644
          Service s;
          try {
 diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
-index 6a43c68..271fd26 100644
+index 6136a2b..9399b2e 100644
 --- a/framework/acl_host/org/acl/internal/HostBootstrap.java
 +++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
-@@ -2694,6 +2694,11 @@ public final class HostBootstrap {
+@@ -2699,6 +2699,11 @@ public final class HostBootstrap {
  
      // The app's declared services, fully-qualified class name -> its intent-filter actions, from
      // the manifest (installContentProviders). AppServices runs only these.
@@ -43,7 +43,7 @@ index 6a43c68..271fd26 100644
      static final java.util.Map<String, java.util.List<String>> sServiceActions =
              java.util.Collections.synchronizedMap(
                      new java.util.LinkedHashMap<String, java.util.List<String>>());
-@@ -4177,6 +4182,8 @@ public final class HostBootstrap {
+@@ -4230,6 +4235,8 @@ public final class HostBootstrap {
                              curSvc = name;
                              curSvcMeta = new android.os.Bundle();
                              sServiceActions.put(name, new java.util.ArrayList<String>());

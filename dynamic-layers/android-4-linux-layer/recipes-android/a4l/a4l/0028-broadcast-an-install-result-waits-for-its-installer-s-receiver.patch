@@ -14,10 +14,10 @@ Upstream-Status: Pending
  1 file changed, 17 insertions(+), 1 deletion(-)
 
 diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
-index f80b3e9..81a9add 100644
+index fdd57c3..303b6df 100644
 --- a/framework/acl_host/org/acl/internal/HostBootstrap.java
 +++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
-@@ -2162,11 +2162,21 @@ public final class HostBootstrap {
+@@ -2167,11 +2167,21 @@ public final class HostBootstrap {
          // Registered {receiver, filter} pairs — a minimal broadcast bus for the events a4l
          // actually sources (battery, bluetooth). deliverBroadcast fans an Intent to matches.
          private final java.util.List<Object[]> receivers = new java.util.ArrayList<>();
@@ -40,7 +40,7 @@ index f80b3e9..81a9add 100644
              }
              android.content.Intent sticky = new android.content.Intent();
              if (f != null && f.hasAction(android.content.Intent.ACTION_BATTERY_CHANGED)) {
-@@ -2207,6 +2217,12 @@ public final class HostBootstrap {
+@@ -2212,6 +2222,12 @@ public final class HostBootstrap {
              final java.util.List<android.content.BroadcastReceiver> targets = receiversFor(action);
              android.util.Log.i("acl.broadcast", "deliver " + action + " -> " + targets.size()
                      + " receiver(s)");

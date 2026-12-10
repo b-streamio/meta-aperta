@@ -7,10 +7,10 @@ every download ("Attempt to get length of null array").
 Upstream-Status: Pending
 
 diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
-index 78b3bbe..71fc7ea 100644
+index ad3e907..25c2b3e 100644
 --- a/framework/acl_host/org/acl/internal/HostBootstrap.java
 +++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
-@@ -7776,6 +7776,21 @@ public final class HostBootstrap {
+@@ -7837,6 +7837,21 @@ public final class HostBootstrap {
                                  : java.lang.reflect.Array.newInstance(
                                          Class.forName("android.os.storage.StorageVolume"), 0);
                      }

@@ -57,10 +57,10 @@ index 0000000..a46a56e
 +    public List<String> getRoleHolders(String roleName) { return Collections.emptyList(); }
 +}
 diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
-index 7901a4a..f80b3e9 100644
+index 2d0e685..fdd57c3 100644
 --- a/framework/acl_host/org/acl/internal/HostBootstrap.java
 +++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
-@@ -1634,6 +1634,14 @@ public final class HostBootstrap {
+@@ -1635,6 +1635,14 @@ public final class HostBootstrap {
                      return null;
                  }
              }
@@ -75,7 +75,7 @@ index 7901a4a..f80b3e9 100644
              if ("domain_verification".equals(name)) {
                  // a4l verifies no domains: the manager answers that no link is the app's
                  // (getDomainVerificationUserState gives null).
-@@ -2094,6 +2102,7 @@ public final class HostBootstrap {
+@@ -2099,6 +2107,7 @@ public final class HostBootstrap {
              if ("android.net.wifi.WifiManager".equals(serviceClass.getName())) return "wifi";
              if ("android.net.nsd.NsdManager".equals(serviceClass.getName())) return "servicediscovery";
              if ("android.app.usage.NetworkStatsManager".equals(serviceClass.getName())) return "netstats";

@@ -8,7 +8,7 @@ within 500 ms of the last one is now taken as the same one.
 Upstream-Status: Pending
 
 diff --git a/src/wm/dmabuf_presenter.cpp b/src/wm/dmabuf_presenter.cpp
-index f44b33f..c8a49ff 100644
+index f715182..4ae689d 100644
 --- a/src/wm/dmabuf_presenter.cpp
 +++ b/src/wm/dmabuf_presenter.cpp
 @@ -27,6 +27,7 @@
@@ -40,7 +40,7 @@ index f44b33f..c8a49ff 100644
      ime_visible_ = visible;
      if (visible) {
        // zwp_text_input_v3: enable → (state) → commit. The facade's Activate()
-@@ -2657,6 +2667,7 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
+@@ -2704,6 +2714,7 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {
    TouchPointer finger_;  // the finger that is the pointer, if one is
    bool want_ime_ = false, ime_bound_ = false, ime_visible_ = false,
         ime_entered_ = false;

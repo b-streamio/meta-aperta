@@ -18,10 +18,10 @@ text input again, which the compositor takes as a new request.
 Upstream-Status: Pending
 
 diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
-index f999ac5..6a43c68 100644
+index 24c360b..6136a2b 100644
 --- a/framework/acl_host/org/acl/internal/HostBootstrap.java
 +++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
-@@ -1775,6 +1775,11 @@ public final class HostBootstrap {
+@@ -1776,6 +1776,11 @@ public final class HostBootstrap {
                                      // app as they come, and apps iterate them unguarded.
                                      if (r == null && method.getReturnType() == java.util.List.class)
                                          return new java.util.ArrayList<Object>();
@@ -33,7 +33,7 @@ index f999ac5..6a43c68 100644
                                      return r;
                                  });
                          svcF.set(imm, wrapped);  // final field; setAccessible bypasses (as elsewhere)
-@@ -6093,6 +6098,44 @@ public final class HostBootstrap {
+@@ -6154,6 +6159,44 @@ public final class HostBootstrap {
          sFocusedDecor = decor;
          if (old != null) setWindowFocus(old, false);
          setWindowFocus(decor, true);
@@ -78,7 +78,7 @@ index f999ac5..6a43c68 100644
      }
  
      private static void setWindowFocus(android.view.View decor, boolean focused) {
-@@ -6120,6 +6163,15 @@ public final class HostBootstrap {
+@@ -6181,6 +6224,15 @@ public final class HostBootstrap {
      public static boolean routeOverlayTouch(android.view.MotionEvent me) {
          final java.util.List<ShownOverlay> shown = sShownOverlays;
          final int action = me.getActionMasked();
@@ -95,7 +95,7 @@ index f999ac5..6a43c68 100644
              if (!sTouchInOverlay) return false;
              final android.view.View target = sTouchTarget;
 diff --git a/src/wm/dmabuf_presenter.cpp b/src/wm/dmabuf_presenter.cpp
-index f88c0e0..a0977bb 100644
+index c128b89..139641b 100644
 --- a/src/wm/dmabuf_presenter.cpp
 +++ b/src/wm/dmabuf_presenter.cpp
 @@ -838,8 +838,13 @@ class Presenter : public IPresenter, public wl::ime::TextInputListener {

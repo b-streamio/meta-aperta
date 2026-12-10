@@ -9,10 +9,10 @@ version, with a certificate of a4l's own.
 Upstream-Status: Pending
 
 diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
-index 271fd26..76dbe54 100644
+index 9399b2e..f603af9 100644
 --- a/framework/acl_host/org/acl/internal/HostBootstrap.java
 +++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
-@@ -3306,6 +3306,7 @@ public final class HostBootstrap {
+@@ -3311,6 +3311,7 @@ public final class HostBootstrap {
          @Override public android.content.pm.PackageInfo getPackageInfo(String p, int flags)
                  throws android.content.pm.PackageManager.NameNotFoundException {
              if (p != null && p.equals(pkg)) return signed(ownPackageInfo(), flags);
@@ -20,7 +20,7 @@ index 271fd26..76dbe54 100644
              // The vendored WebView package (chromium queries it during provider init).
              if (sWebViewPackageInfo != null && "com.android.webview".equals(p)) return sWebViewPackageInfo;
              final android.content.pm.PackageInfo installed = AppInstaller.packageInfo(p);
-@@ -3384,6 +3385,35 @@ public final class HostBootstrap {
+@@ -3389,6 +3390,35 @@ public final class HostBootstrap {
              return null;
          }
  
