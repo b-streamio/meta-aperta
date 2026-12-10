@@ -34,4 +34,5 @@ APERTA_A4L_PATCHES = " \
     file://0029-props-the-ABI-list-is-the-one-of-the-machine-a4l-is-built-for.patch \
     file://0030-art-host-ACL_ART_OPTS-as-in-the-in-process-VM.patch \
     file://0031-ndk-the-linker-s-patched-page-stays-executable.patch \
+    file://0032-pkg-an-image-app-s-native-libraries-are-used-where-it-ships-them.patch \
 "

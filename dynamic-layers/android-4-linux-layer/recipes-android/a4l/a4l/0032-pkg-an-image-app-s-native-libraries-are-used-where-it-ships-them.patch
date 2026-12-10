@@ -1,0 +1,106 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Anis Chali <chalianis1@gmail.com>
+Date: Thu, 10 Dec 2026 13:00:00 +0100
+Subject: [PATCH] pkg: an image app's native libraries are used where it ships
+ them
+
+a4l extracted an app's lib/<abi>/*.so and the WebView engine into its
+cache at each start, and loaded them from there. Where IMA appraises
+what is mapped executable (a signed root file system) those copies are
+refused (IMA-signature-required): System.loadLibrary failed.
+
+An APK whose directory has lib/<abi>/ and is not writable, an app of the
+image, now runs the libraries shipped there, read-only and signed with
+the image, without extracting them; the WebView engine likewise beside
+the WebView APK.
+
+Upstream-Status: Pending
+---
+ .../acl_host/org/acl/internal/HostBootstrap.java   | 29 ++++++++++++++--------
+ src/shell/main.cpp                                 | 15 +++++++++--
+ 2 files changed, 32 insertions(+), 12 deletions(-)
+
+diff --git a/framework/acl_host/org/acl/internal/HostBootstrap.java b/framework/acl_host/org/acl/internal/HostBootstrap.java
+index 303b6df..cdc24f6 100644
+--- a/framework/acl_host/org/acl/internal/HostBootstrap.java
++++ b/framework/acl_host/org/acl/internal/HostBootstrap.java
+@@ -472,15 +472,24 @@ public final class HostBootstrap {
+                         + System.getProperty("os.arch"));
+                 return null;
+             }
+-            java.io.File libDir = new java.io.File(System.getProperty("java.io.tmpdir"), "acl-webview-lib");
++            // An engine shipped extracted beside the APK (lib/<abi>/, read-only and signed with
++            // the image) is used as it is: a copy in the cache would not run where IMA appraises
++            // what is mapped executable.
++            final String engine = "libwebviewchromium.so";
++            java.io.File shipped = new java.io.File(apk.getParentFile(), "lib/" + abi);
++            boolean useShipped = shipped.isDirectory() && !shipped.canWrite();
++            java.io.File libDir = useShipped ? shipped
++                    : new java.io.File(System.getProperty("java.io.tmpdir"), "acl-webview-lib");
+             libDir.mkdirs();
+-            // Extract the native engine (+ chromium linker/crashpad, best-effort) next to it.
+-            java.io.File soFile = null;
+-            try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(apk)) {
+-                for (String so : new String[]{"libwebviewchromium.so", "libchromium_android_linker.so",
+-                                              "libcrashpad_handler_trampoline.so"}) {
+-                    java.util.zip.ZipEntry e = zf.getEntry("lib/" + abi + "/" + so);
+-                    if (e == null) continue;
++            // Extract the APK's lib/<abi>/*.so: the native engine and what it loads beside it.
++            java.io.File soFile = useShipped ? new java.io.File(shipped, engine) : null;
++            if (!useShipped) try (java.util.zip.ZipFile zf = new java.util.zip.ZipFile(apk)) {
++                final String dir = "lib/" + abi + "/";
++                for (java.util.Enumeration<? extends java.util.zip.ZipEntry> it = zf.entries();
++                        it.hasMoreElements();) {
++                    java.util.zip.ZipEntry e = it.nextElement();
++                    String so = e.getName().startsWith(dir) ? e.getName().substring(dir.length()) : "";
++                    if (!so.endsWith(".so") || so.indexOf('/') >= 0 || so.startsWith(".")) continue;
+                     java.io.File out = new java.io.File(libDir, so);
+                     // Extracted again when the APK is newer as well: a rebuilt engine can be
+                     // the same size to the byte.
+@@ -492,11 +501,11 @@ public final class HostBootstrap {
+                             while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+                         }
+                     }
+-                    if (so.equals("libwebviewchromium.so")) soFile = out;
++                    if (so.equals(engine)) soFile = out;
+                 }
+             }
+             if (soFile == null) {
+-                System.err.println("acl WebView: lib/" + abi + "/libwebviewchromium.so not in APK");
++                System.err.println("acl WebView: lib/" + abi + "/" + engine + " not in APK");
+                 return null;
+             }
+             // ClassLoader over the WebView APK's classes.dex; parent = the framework (boot) loader so
+diff --git a/src/shell/main.cpp b/src/shell/main.cpp
+index da5e22c..6be67f6 100644
+--- a/src/shell/main.cpp
++++ b/src/shell/main.cpp
+@@ -1200,6 +1200,16 @@ int cmd_run(const std::vector<std::string>& args) {
+       // is reduced to a safe directory name first.
+       std::string libdir = verified_lib_dir;
+       std::string lib_error;
++      // An APK of the image ships its libraries extracted beside it
++      // (lib/<abi>/, read-only and signed with the image): a copy in the
++      // cache would not run where IMA appraises what is mapped executable.
++      const std::string shipped =
++          (std::filesystem::path(apk_path).parent_path() / "lib" / abi).string();
++      const bool use_shipped = libdir.empty() &&
++                               std::filesystem::is_directory(shipped) &&
++                               ::access(shipped.c_str(), W_OK) != 0;
++      if (use_shipped)
++        libdir = shipped;
+       if (libdir.empty()) {
+         const std::string root = acl::pkg::private_cache_root(lib_error);
+         if (!root.empty()) {
+@@ -1208,8 +1218,9 @@ int cmd_run(const std::vector<std::string>& args) {
+         }
+       }
+       int nlibs = 0;
+-      if (libdir.empty() || !acl::pkg::extract_native_libs(lib_apk, abi, libdir,
+-                                                           nlibs, lib_error)) {
++      if (!use_shipped &&
++          (libdir.empty() || !acl::pkg::extract_native_libs(
++                                 lib_apk, abi, libdir, nlibs, lib_error))) {
+         if (enforces(verify_policy)) {
+           acl::log::e(kTag, "native libs: {}; refusing to run", lib_error);
+           return kRuntimeError;
